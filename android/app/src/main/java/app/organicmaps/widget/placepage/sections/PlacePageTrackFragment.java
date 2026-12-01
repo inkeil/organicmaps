@@ -95,6 +95,11 @@ public class PlacePageTrackFragment
     final double[] coords = mTrack.getElevationActivePointCoordinates();
     mTrack.setLat(coords[0]);
     mTrack.setLon(coords[1]);
+    Bundle result = new Bundle();
+    result.putLong("id", trackId);
+    result.putDouble("distance", distance);
+    result.putDoubleArray("coordinates", coords);
+    getParentFragmentManager().setFragmentResult("track-weather-cursor", result);
   }
 
   @Override

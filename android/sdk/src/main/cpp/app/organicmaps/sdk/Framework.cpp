@@ -1159,6 +1159,41 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativePokeSearchInViewport(JNI
   frm()->GetSearchAPI().PokeSearchInViewport();
 }
 
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeWatchMapPoints(JNIEnv * env, jclass, jdoubleArray latLon,
+                                                                       jobject listener)
+{
+  if (!listener)
+  {
+    frm()->SetViewportListener({});
+    return;
+  }
+  std::vector<jdouble> coords(env->GetArrayLength(latLon));
+  env->GetDoubleArrayRegion(latLon, 0, coords.size(), coords.data());
+  std::vector<m2::PointD> points;
+  for (size_t i = 1; i < coords.size(); i += 2)
+    points.push_back(mercator::FromLatLon(coords[i - 1], coords[i]));
+  auto const method = jni::GetMethodID(env, listener, "onPositions", "([D)V");
+  frm()->SetViewportListener(
+      [points = std::move(points), ref = jni::make_global_ref(listener), method](ScreenBase const & screen)
+  {
+    auto const & rect = screen.PixelRectIn3d();
+    if (rect.SizeX() <= 0 || rect.SizeY() <= 0)
+      return;
+    std::vector<jdouble> xy;
+    for (auto const & point : points)
+    {
+      auto const p = screen.GtoP(mercator::NearestWorldCopy(point, screen.GetOrg().x));
+      auto const projected = screen.PtoP3d(p);
+      xy.push_back(screen.IsReverseProjection3d(p) ? -1.0 : (projected.x - rect.minX()) / rect.SizeX());
+      xy.push_back((projected.y - rect.minY()) / rect.SizeY());
+    }
+    auto * jenv = jni::GetEnv();
+    jni::TScopedLocalRef result(jenv, jenv->NewDoubleArray(xy.size()));
+    jenv->SetDoubleArrayRegion(static_cast<jdoubleArray>(result.get()), 0, xy.size(), xy.data());
+    jenv->CallVoidMethod(*ref, method, result.get());
+  }, true);
+}
+
 JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_Framework_nativeGetScreenRectCenter(JNIEnv * env, jclass)
 {
   m2::PointD const center = frm()->GetViewportCenter();

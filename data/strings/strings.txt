@@ -47151,3 +47151,207 @@ uk = У цьому напрямку треку більше немає. Вибе
 vi = Không còn hành trình theo hướng này. Hãy chọn điểm khác.
 zh-Hans = 此方向上已没有剩余轨迹。请选择其他点。
 zh-Hant = 此方向上已無剩餘軌跡。請選擇其他點。
+
+[weather_here]
+tags = android-app
+en = Weather here
+zh-Hans = 此地天气
+zh-Hant = 此地天氣
+
+[weather_track]
+tags = android-app
+en = Weather along track
+zh-Hans = 沿途天气
+zh-Hant = 沿途天氣
+
+[weather_start]
+tags = android-app
+en = Start
+zh-Hans = 起点
+zh-Hant = 起點
+
+[weather_peak]
+tags = android-app
+en = Highest measured point
+zh-Hans = 最高海拔点
+zh-Hant = 最高海拔點
+
+[weather_finish]
+tags = android-app
+en = Finish
+zh-Hans = 终点
+zh-Hant = 終點
+
+[weather_cursor]
+tags = android-app
+en = Selected on profile
+zh-Hans = 海拔图选点
+zh-Hant = 海拔圖選點
+
+[weather_title_point]
+tags = android-app
+en = Selected location
+zh-Hans = 所选地点
+zh-Hant = 所選地點
+
+[weather_depart]
+tags = android-app
+en = Departure · %s
+zh-Hans = 出发 · %s
+zh-Hant = 出發 · %s
+
+[weather_time]
+tags = android-app
+en = Forecast time · %s
+zh-Hans = 预报时刻 · %s
+zh-Hant = 預報時刻 · %s
+
+[weather_same]
+tags = android-app
+en = Same time along track
+zh-Hans = 沿线同一时刻
+zh-Hant = 沿線同一時刻
+
+[weather_duration]
+tags = android-app
+en = Estimated duration · %s h
+zh-Hans = 预计用时 · %s 小时
+zh-Hant = 預計用時 · %s 小時
+
+[weather_duration_hint]
+tags = android-app
+en = Trip duration in hours (0 for the same time)
+zh-Hans = 行程小时数（0 表示沿线同一时刻）
+zh-Hant = 行程小時數（0 表示沿線同一時刻）
+
+[weather_duration_error]
+tags = android-app
+en = Enter 0 to 144 hours
+zh-Hans = 请输入 0 至 144 小时
+zh-Hant = 請輸入 0 至 144 小時
+
+[weather_hourly]
+tags = android-app
+en = Next 24 hours
+zh-Hans = 未来 24 小时
+zh-Hant = 未來 24 小時
+
+[weather_summary]
+tags = android-app
+en = %1$s · %2$s °C · Rain %3$s%% · Gusts %4$s km/h
+zh-Hans = %1$s · %2$s °C · 降水 %3$s%% · 阵风 %4$s km/h
+zh-Hant = %1$s · %2$s °C · 降水 %3$s%% · 陣風 %4$s km/h
+
+[weather_sun]
+tags = android-app
+en = Sunrise %1$s   Sunset %2$s
+zh-Hans = 日出 %1$s   日落 %2$s
+zh-Hant = 日出 %1$s   日落 %2$s
+
+[weather_updated]
+tags = android-app
+en = Saved %s
+zh-Hans = 缓存于 %s
+zh-Hant = 快取於 %s
+
+[weather_loading]
+tags = android-app
+en = Getting forecast…
+zh-Hans = 正在获取天气…
+zh-Hant = 正在取得天氣…
+
+[weather_no_cache]
+tags = android-app
+en = No saved forecast here. Will retry when online.
+zh-Hans = 此处暂无缓存，联网后会重试。
+zh-Hant = 此處暫無快取，連線後會重試。
+
+[weather_outside]
+tags = android-app
+en = Outside saved forecast period
+zh-Hans = 已超出已缓存的预报时段
+zh-Hant = 已超出已快取的預報時段
+
+[weather_offline_points]
+tags = android-app
+en = Saved forecast points: %1$d/%2$d
+zh-Hans = 已缓存沿途预报点 %1$d/%2$d
+zh-Hant = 已快取沿途預報點 %1$d/%2$d
+
+[weather_cached]
+tags = android-app
+en = Showing saved forecast
+zh-Hans = 正在显示缓存预报
+zh-Hant = 正在顯示快取預報
+
+[weather_eta]
+tags = android-app
+en = Estimated arrival · %s
+zh-Hans = 预计到达 · %s
+zh-Hant = 預計抵達 · %s
+
+[weather_source]
+tags = android-app
+en = Weather data by Open-Meteo
+zh-Hans = 天气数据来自 Open-Meteo
+zh-Hant = 天氣資料來自 Open-Meteo
+
+[weather_clear]
+tags = android-app
+en = Clear
+zh-Hans = 晴
+zh-Hant = 晴
+
+[weather_partly]
+tags = android-app
+en = Partly cloudy
+zh-Hans = 少云
+zh-Hant = 少雲
+
+[weather_cloud]
+tags = android-app
+en = Overcast
+zh-Hans = 阴
+zh-Hant = 陰
+
+[weather_fog]
+tags = android-app
+en = Fog
+zh-Hans = 雾
+zh-Hant = 霧
+
+[weather_rain]
+tags = android-app
+en = Rain
+zh-Hans = 雨
+zh-Hant = 雨
+
+[weather_ice]
+tags = android-app
+en = Freezing rain
+zh-Hans = 冻雨
+zh-Hant = 凍雨
+
+[weather_snow]
+tags = android-app
+en = Snow
+zh-Hans = 雪
+zh-Hant = 雪
+
+[weather_storm]
+tags = android-app
+en = Thunderstorm
+zh-Hans = 雷暴
+zh-Hant = 雷暴
+
+[weather_unknown]
+tags = android-app
+en = Unavailable
+zh-Hans = 暂无数据
+zh-Hant = 暫無資料
+
+[weather_nearby]
+tags = android-app
+en = Nearby cached forecast · %s km away
+zh-Hans = 附近的缓存预报 · 相距 %s 公里
+zh-Hant = 附近的快取預報 · 相距 %s 公里

@@ -9,6 +9,9 @@
 
 #include "drape/color.hpp"
 
+#include <cmath>
+#include <limits>
+
 namespace
 {
 jobjectArray BuildTrackCandidatesArray(JNIEnv * env, place_page::Info const & info)
@@ -105,6 +108,51 @@ extern "C"
 JNIEXPORT jstring Java_app_organicmaps_sdk_bookmarks_data_Track_nativeGetDescription(JNIEnv * env, jclass, jlong id)
 {
   return jni::ToJavaString(env, frm()->GetBookmarkManager().GetTrack(static_cast<kml::TrackId>(id))->GetDescription());
+}
+
+JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_bookmarks_data_Track_nativeGetForecastPoints(JNIEnv * env, jclass,
+                                                                                             jlong id)
+{
+  auto const * track = frm()->GetBookmarkManager().GetTrack(id);
+  if (!track)
+    return env->NewDoubleArray(0);
+  auto const & lines = track->GetData().m_geometry.m_lines;
+  auto const & lengths = track->GetCumulativeLengths();
+  bool const hasProfile = track->GetElevationInfo() != nullptr;
+  double const length = track->GetLengthMeters();
+  // Cache at most eleven extra samples along the track for an offline profile cursor.
+  int const intervals = std::clamp(static_cast<int>(std::ceil(length / 5000.0)), 1, 12);
+  std::vector<jdouble> samples(4 * (intervals + 2), std::numeric_limits<double>::quiet_NaN());
+  auto const set = [&](size_t index, geometry::PointWithAltitude const & point, double distance)
+  {
+    auto const ll = mercator::ToLatLon(point.GetPoint());
+    samples[index] = ll.m_lat;
+    samples[index + 1] = ll.m_lon;
+    if (hasProfile && point.GetAltitude() != geometry::kInvalidAltitude)
+      samples[index + 2] = point.GetAltitude();
+    samples[index + 3] = distance;
+  };
+  set(0, lines.front().front(), 0.0);
+  set(8, lines.back().back(), length);
+  for (int i = 1; i < intervals; ++i)
+  {
+    double const distance = length * i / intervals;
+    set(4 * (2 + i), geometry::PointWithAltitude(track->GetPoint(distance), geometry::kInvalidAltitude), distance);
+  }
+  auto highest = geometry::kInvalidAltitude;
+  if (hasProfile)
+  {
+    for (size_t i = 0; i < lines.size(); ++i)
+      for (size_t j = 0; j < lines[i].size(); ++j)
+        if (lines[i][j].GetAltitude() > highest)
+        {
+          highest = lines[i][j].GetAltitude();
+          set(4, lines[i][j], lengths[i][j]);
+        }
+  }
+  auto result = env->NewDoubleArray(samples.size());
+  env->SetDoubleArrayRegion(result, 0, samples.size(), samples.data());
+  return result;
 }
 
 JNIEXPORT jobject Java_app_organicmaps_sdk_bookmarks_data_Track_nativeGetElevationInfo(JNIEnv * env, jclass, jlong id)

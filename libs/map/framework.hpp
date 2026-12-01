@@ -591,7 +591,7 @@ public:
   void ShowRect(m2::RectD const & rect, bool animation = true, bool useVisibleViewport = false);
   void ShowRect(m2::AnyRectD const & rect, bool animation = true, bool useVisibleViewport = false);
 
-  void SetViewportListener(TViewportChangedFn const & fn);
+  void SetViewportListener(TViewportChangedFn const & fn, bool notifyImmediately = false);
 
 #if defined(OMIM_OS_DESKTOP)
   using TGraphicsReadyFn = df::DrapeEngine::GraphicsReadyHandler;

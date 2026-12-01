@@ -138,6 +138,16 @@ public final class Track extends MapObject
     return nativeGetDescription(mId);
   }
 
+  /**
+   * Start, highest measured vertex, finish and intermediate points as latitude, longitude, altitude and distance.
+   * The peak distance and unknown altitudes are NaN when unavailable.
+   */
+  @NonNull
+  public double[] getForecastPoints()
+  {
+    return nativeGetForecastPoints(mId);
+  }
+
   @Nullable
   public ElevationInfo getElevationInfo()
   {
@@ -191,6 +201,8 @@ public final class Track extends MapObject
 
   @NonNull
   private static native String nativeGetDescription(long id);
+  private static native double[] nativeGetForecastPoints(long id);
+
   @Nullable
   public static native ElevationInfo nativeGetElevationInfo(long id);
   @NonNull

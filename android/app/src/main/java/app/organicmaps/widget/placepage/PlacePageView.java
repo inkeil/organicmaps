@@ -756,6 +756,8 @@ public class PlacePageView extends Fragment implements View.OnClickListener, Vie
     updateWikipediaView();
     updateNotesView();
     updatePhoneView();
+    updateViewFragment(app.organicmaps.weather.WeatherFragment.class, "weather", R.id.place_page_weather,
+                       !mMapObject.isTrackRecording());
     updateTrackView();
     updateTrackRecordingView();
   }

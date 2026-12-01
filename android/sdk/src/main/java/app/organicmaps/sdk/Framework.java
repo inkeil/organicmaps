@@ -108,6 +108,13 @@ public class Framework
 
   public static native void nativePokeSearchInViewport();
 
+  @androidx.annotation.Keep
+  public interface MapPointsListener {
+    void onPositions(double[] normalizedXY);
+  }
+
+  public static native void nativeWatchMapPoints(double[] latLon, @Nullable MapPointsListener listener);
+
   @Size(2)
   public static native double[] nativeGetScreenRectCenter();
 

@@ -1344,9 +1344,11 @@ void Framework::ShowRect(m2::AnyRectD const & rect, bool animation, bool useVisi
     m_drapeEngine->SetModelViewAnyRect(rect, animation, useVisibleViewport);
 }
 
-void Framework::SetViewportListener(TViewportChangedFn const & fn)
+void Framework::SetViewportListener(TViewportChangedFn const & fn, bool notifyImmediately)
 {
   m_viewportChangedFn = fn;
+  if (fn && notifyImmediately)
+    fn(m_currentModelView);
 }
 
 #if defined(OMIM_OS_DESKTOP)

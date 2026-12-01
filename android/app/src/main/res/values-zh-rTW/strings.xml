@@ -983,8 +983,10 @@
     <string name="weather_same">沿線同一時刻</string>
     <string name="weather_duration">預計用時 · %s 小時</string>
     <string name="weather_duration_hint">行程小時數（0 表示沿線同一時刻）</string>
-    <string name="weather_duration_error">請輸入 0 至 144 小時</string>
-    <string name="weather_hourly">未來 24 小時</string>
+    <string name="weather_duration_error">請輸入 0 至 %d 小時</string>
+    <string name="weather_hourly">逐小時預報</string>
+    <string name="weather_days">逐日預報（%d 天）</string>
+    <string name="weather_day_range">%1$s 至 %2$s °C · 最高降水機率 %3$s%%</string>
     <string name="weather_summary">%1$s · %2$s °C · 降水 %3$s%% · 陣風 %4$s km/h</string>
     <string name="weather_sun">日出 %1$s   日落 %2$s</string>
     <string name="weather_updated">快取於 %s</string>

@@ -13,6 +13,7 @@ import org.json.*;
 // Files are private, durable across launches and excluded from cloud backups.
 final class WeatherStore
 {
+  static final int FORECAST_DAYS = 16;
   static final long FRESH = TimeUnit.HOURS.toMillis(2);
   private final File dir;
 
@@ -31,7 +32,8 @@ final class WeatherStore
         if (!f.isFile())
           return null;
         JSONObject stored = new JSONObject(new String(new AtomicFile(f).readFully(), StandardCharsets.UTF_8));
-        return new Forecast(stored.getJSONObject("forecast"), stored.getLong("fetched"));
+        return new Forecast(stored.getJSONObject("forecast"), stored.getLong("fetched"),
+                            stored.optInt("requestedDays", 7));
       }
       catch (IOException | JSONException | java.time.DateTimeException e)
       {
@@ -42,9 +44,13 @@ final class WeatherStore
 
   void save(Forecast.Point p, JSONObject json, long fetched) throws IOException, JSONException
   {
-    new Forecast(json, fetched); // Validate before replacing the last usable forecast.
-    byte[] data =
-        new JSONObject().put("forecast", json).put("fetched", fetched).toString().getBytes(StandardCharsets.UTF_8);
+    new Forecast(json, fetched, FORECAST_DAYS); // Validate before replacing the last usable forecast.
+    byte[] data = new JSONObject()
+                      .put("forecast", json)
+                      .put("fetched", fetched)
+                      .put("requestedDays", FORECAST_DAYS)
+                      .toString()
+                      .getBytes(StandardCharsets.UTF_8);
     synchronized (WeatherStore.class)
     {
       if (!dir.isDirectory() && !dir.mkdirs())
@@ -71,13 +77,19 @@ final class WeatherStore
     }
   }
 
+  static boolean isFresh(Forecast forecast)
+  {
+    return forecast != null && forecast.requestedDays == FORECAST_DAYS
+ && System.currentTimeMillis() - forecast.fetched < FRESH;
+  }
+
   void refresh(Collection<Forecast.Point> points) throws IOException, JSONException
   {
     Map<String, Forecast.Point> needed = new LinkedHashMap<>();
     for (Forecast.Point p : points)
     {
       Forecast old = read(p);
-      if (old == null || System.currentTimeMillis() - old.fetched >= FRESH)
+      if (!isFresh(old))
         needed.put(p.key(), p);
     }
     // Omitting elevation asks Open-Meteo to use its terrain model for that location.
@@ -102,10 +114,12 @@ final class WeatherStore
       if (known)
         heights.add(Long.toString(Math.round(p.altitude() / 10) * 10));
     }
-    String url = "https://api.open-meteo.com/v1/forecast?latitude=" + String.join(",", lats)
-               + "&longitude=" + String.join(",", lons) + (known ? "&elevation=" + String.join(",", heights) : "")
-               + "&hourly=temperature_2m,precipitation_probability,wind_gusts_10m,weather_code,is_day"
-               + "&daily=sunrise,sunset&timezone=auto&timeformat=unixtime&forecast_days=7";
+    String url =
+        "https://api.open-meteo.com/v1/forecast?latitude=" + String.join(",", lats)
+        + "&longitude=" + String.join(",", lons) + (known ? "&elevation=" + String.join(",", heights) : "")
+        + "&hourly=temperature_2m,precipitation_probability,wind_gusts_10m,weather_code,is_day"
+        + "&daily=sunrise,sunset,weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max"
+        + "&timezone=auto&timeformat=unixtime&forecast_days=" + FORECAST_DAYS;
     HttpsURLConnection connection = (HttpsURLConnection) new URL(url).openConnection();
     connection.setConnectTimeout(10000);
     connection.setReadTimeout(15000);

@@ -11,10 +11,10 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONException;
 
-/** Keep recently opened trip forecasts ready for one week, including while the map is closed. */
+/** Keep recently opened trip forecasts ready throughout the forecast period, including while the map is closed. */
 public final class WeatherRefreshWorker extends Worker
 {
-  static final long WATCH = TimeUnit.DAYS.toMillis(7);
+  static final long WATCH = TimeUnit.DAYS.toMillis(WeatherStore.FORECAST_DAYS);
   public WeatherRefreshWorker(@NonNull Context context, @NonNull WorkerParameters params)
   {
     super(context, params);

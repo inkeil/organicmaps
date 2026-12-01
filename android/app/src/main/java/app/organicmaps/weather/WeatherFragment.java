@@ -31,6 +31,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
 import org.json.JSONException;
 
 public final class WeatherFragment extends Fragment
@@ -104,7 +105,7 @@ public final class WeatherFragment extends Fragment
     root.addView(panel);
     markers = new ForecastMarkers(requireActivity().findViewById(R.id.forecast_map_markers));
     ink = color(android.R.attr.textColorPrimary);
-    surface = color(android.R.attr.colorBackground);
+    surface = color(R.attr.ppBackground);
     if (saved != null)
     {
       selection = saved.getString("selection", "");
@@ -335,7 +336,7 @@ public final class WeatherFragment extends Fragment
     cancelLoad();
     handler.postDelayed(loadAfterDrag, WeatherStore.FRESH);
     final int request = generation;
-    if (departure == 0)
+    if (track != null && departure == 0)
       departure = Instant.now().getEpochSecond();
     loading = true;
     unavailable = false;
@@ -352,10 +353,7 @@ public final class WeatherFragment extends Fragment
           return;
         data.clear();
         data.putAll(cached);
-        boolean fresh = points.stream().allMatch(p
-                                                 -> data.containsKey(p.key())
-                                                        && System.currentTimeMillis() - data.get(p.key()).fetched
-                                                               < WeatherStore.FRESH);
+        boolean fresh = points.stream().allMatch(p -> WeatherStore.isFresh(data.get(p.key())));
         if (explicit && fresh)
           WeatherRefreshWorker.schedule(app, primary, System.currentTimeMillis() + WeatherRefreshWorker.WATCH,
                                         WeatherStore.FRESH);
@@ -426,6 +424,16 @@ public final class WeatherFragment extends Fragment
     if (!open || stops.isEmpty())
       return;
     ZoneId zone = zone();
+    long now = Instant.now().getEpochSecond();
+    Forecast start = data.get(stops.get(0).point().key());
+    if (track == null && start != null && departure != 0 && !start.localDate(departure).isAfter(start.localDate(now)))
+      departure = 0;
+    long viewTime = departure == 0 ? now : departure;
+    if (start != null)
+      addDayPicker(panel, start, viewTime, track != null, day -> {
+        departure = track == null && day.equals(start.localDate(now)) ? 0 : onDate(viewTime, day, start.zone);
+        render();
+      });
     if (track != null)
     {
       panel.addView(
@@ -452,8 +460,7 @@ public final class WeatherFragment extends Fragment
     List<ForecastMarkers.Marker> pins = new ArrayList<>();
     for (Forecast.Stop stop : displayed())
     {
-      long time = track == null ? Instant.now().getEpochSecond()
-                                : Forecast.arrival(departure, minutes, stop.distance(), length);
+      long time = track == null ? viewTime : Forecast.arrival(departure, minutes, stop.distance(), length);
       Forecast forecast = data.get(stop.point().key());
       String name = getString(stop.label());
       String reference = "";
@@ -493,9 +500,17 @@ public final class WeatherFragment extends Fragment
       panel.addView(text((track == null ? "" : name + " · ") + when, 16, true));
       if (!reference.isEmpty())
         panel.addView(text(reference, 14, false));
+      Forecast.Day day = forecast.dayAt(time);
+      if (track == null && day != null)
+        panel.addView(text(daySummary(day), 15, false));
       if (i < 0)
       {
         panel.addView(text(getString(R.string.weather_outside), 14, false));
+        if (track == null && day != null)
+        {
+          panel.addView(text(daylight(forecast, time), 14, false));
+          addHourly(panel, forecast, day);
+        }
         continue;
       }
       Forecast.Hour hour = forecast.hours[i];
@@ -509,10 +524,10 @@ public final class WeatherFragment extends Fragment
       panel.addView(text(daylight(forecast, time), 14, false));
       panel.addView(
           text(getString(R.string.weather_updated, stamp(forecast.fetched / 1000, forecast.zone)), 12, false));
-      if (track == null)
-        addHourly(panel, forecast, i);
-      pins.add(new ForecastMarkers.Marker(stop.point(), new WeatherSymbol(hour, ink), name + " · " + summary(hour),
-                                          details));
+      if (track == null && day != null)
+        addHourly(panel, forecast, day);
+      pins.add(new ForecastMarkers.Marker(stop.point(), new WeatherSymbol(hour, ink, surface),
+                                          name + " · " + summary(hour), details));
     }
     markers.show(pins, surface);
     TextView source = text("", 13, false);
@@ -531,19 +546,9 @@ public final class WeatherFragment extends Fragment
 
   private void showDetails(Forecast.Stop stop, Forecast f, long time, String reference)
   {
-    int index = f.indexAt(time);
-    if (index < 0)
-      return;
     LinearLayout box = column();
     box.setPadding(dp(16), dp(8), dp(16), dp(8));
-    box.addView(text(
-        getString(track != null && minutes > 0 ? R.string.weather_eta : R.string.weather_time, stamp(time, f.zone)), 15,
-        true));
-    if (!reference.isEmpty())
-      box.addView(text(reference, 14, false));
-    box.addView(hourLine(f.hours[index]));
-    box.addView(text(daylight(f, time), 14, false));
-    addHourly(box, f, index);
+    fillDetails(box, f, time, time, reference);
     ScrollView scroll = new ScrollView(requireContext());
     scroll.addView(box);
     new AlertDialog.Builder(requireContext())
@@ -553,19 +558,102 @@ public final class WeatherFragment extends Fragment
         .show();
   }
 
+  private void fillDetails(LinearLayout box, Forecast f, long arrival, long time, String reference)
+  {
+    box.removeAllViews();
+    addDayPicker(box, f, time, false, day -> fillDetails(box, f, arrival, onDate(time, day, f.zone), reference));
+    boolean atArrival = track != null && minutes > 0 && time == arrival;
+    box.addView(
+        text(getString(atArrival ? R.string.weather_eta : R.string.weather_time, stamp(time, f.zone)), 15, true));
+    if (!reference.isEmpty())
+      box.addView(text(reference, 14, false));
+    Forecast.Day day = f.dayAt(time);
+    if (day == null)
+      return;
+    box.addView(text(daySummary(day), 15, false));
+    int index = f.indexAt(time);
+    if (index >= 0)
+      box.addView(hourLine(f.hours[index]));
+    box.addView(text(daylight(f, time), 14, false));
+    addHourly(box, f, day);
+  }
+
+  private static long onDate(long time, LocalDate day, ZoneId zone)
+  {
+    LocalTime wallTime = Instant.ofEpochSecond(time).atZone(zone).toLocalTime();
+    return day.atTime(wallTime).atZone(zone).toEpochSecond();
+  }
+
+  private String daySummary(Forecast.Day day)
+  {
+    return getString(R.string.weather_day_range, number(day.low()), number(day.high()), number(day.rain()));
+  }
+
+  private void addDayPicker(LinearLayout parent, Forecast f, long time, boolean trackStart,
+                            Consumer<LocalDate> selectDay)
+  {
+    List<Forecast.Day> days = f.availableDays(Instant.now().getEpochSecond());
+    if (days.isEmpty())
+      return;
+    String title = getString(R.string.weather_days, days.size());
+    if (trackStart)
+      title = getString(R.string.weather_start) + " · " + title;
+    final String heading = title;
+    parent.addView(button(heading + "  ▾", () -> {
+      DateTimeFormatter format = DateTimeFormatter.ofPattern("EEE MM-dd", Locale.getDefault());
+      String[] labels = new String[days.size()];
+      int selected = -1;
+      for (int i = 0; i < days.size(); ++i)
+      {
+        Forecast.Day day = days.get(i);
+        String condition = day.code() < 0 ? "" : " · " + getString(WeatherSymbol.label(day.code()));
+        labels[i] = format.format(day.date()) + condition + "\n" + daySummary(day);
+        if (day.date().equals(f.localDate(time)))
+          selected = i;
+      }
+      ArrayAdapter<String> adapter =
+          new ArrayAdapter<>(requireContext(), android.R.layout.select_dialog_singlechoice, labels) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup group)
+            {
+              TextView row = (TextView) super.getView(position, convertView, group);
+              row.setSingleLine(false);
+              WeatherSymbol symbol = new WeatherSymbol(days.get(position).code(), true, ink, surface);
+              symbol.setBounds(0, 0, dp(30), dp(30));
+              row.setCompoundDrawablesRelative(symbol, null, null, null);
+              row.setCompoundDrawablePadding(dp(8));
+              return row;
+            }
+          };
+      new AlertDialog.Builder(requireContext())
+          .setTitle(heading)
+          .setSingleChoiceItems(adapter, selected,
+                                (dialog, index) -> {
+                                  dialog.dismiss();
+                                  selectDay.accept(days.get(index).date());
+                                })
+          .setNegativeButton(android.R.string.cancel, null)
+          .show();
+    }));
+  }
+
   private String daylight(Forecast f, long time)
   {
-    Forecast.Sun sun = f.sunAt(time);
+    Forecast.Day sun = f.dayAt(time);
     return getString(R.string.weather_sun, clock(sun == null ? 0 : sun.rise(), f.zone),
                      clock(sun == null ? 0 : sun.set(), f.zone));
   }
 
-  private void addHourly(LinearLayout parent, Forecast f, int from)
+  private void addHourly(LinearLayout parent, Forecast f, Forecast.Day day)
   {
+    int current = f.indexAt(Instant.now().getEpochSecond());
+    int from = Math.max(day.firstHour(), current);
+    if (from >= day.endHour())
+      return;
     parent.addView(text(getString(R.string.weather_hourly), 15, true));
     HorizontalScrollView scroll = new HorizontalScrollView(requireContext());
     LinearLayout hours = new LinearLayout(requireContext());
-    for (int i = from; i < Math.min(from + 24, f.hours.length); ++i)
+    for (int i = from; i < day.endHour(); ++i)
     {
       Forecast.Hour h = f.hours[i];
       LinearLayout cell = column();
@@ -606,7 +694,7 @@ public final class WeatherFragment extends Fragment
   private ImageView icon(Forecast.Hour h)
   {
     ImageView v = new ImageView(requireContext());
-    v.setImageDrawable(new WeatherSymbol(h, ink));
+    v.setImageDrawable(new WeatherSymbol(h, ink, surface));
     return v;
   }
 
@@ -627,12 +715,13 @@ public final class WeatherFragment extends Fragment
                    .show(),
         current.getYear(), current.getMonthValue() - 1, current.getDayOfMonth());
     Forecast f = data.get(stops.get(0).point().key());
-    if (f != null && f.days.length > 0)
+    List<Forecast.Day> days = f == null ? List.of() : f.availableDays(Instant.now().getEpochSecond());
+    if (!days.isEmpty())
     {
       ZoneId device = ZoneId.systemDefault();
-      picker.getDatePicker().setMinDate(f.days[0].date().atStartOfDay(device).toInstant().toEpochMilli());
+      picker.getDatePicker().setMinDate(days.get(0).date().atStartOfDay(device).toInstant().toEpochMilli());
       picker.getDatePicker().setMaxDate(
-          f.days[f.days.length - 1].date().plusDays(1).atStartOfDay(device).toInstant().toEpochMilli() - 1);
+          days.get(days.size() - 1).date().plusDays(1).atStartOfDay(device).toInstant().toEpochMilli() - 1);
     }
     picker.show();
   }
@@ -667,7 +756,7 @@ public final class WeatherFragment extends Fragment
         if (parsed == null || pos.getIndex() != value.length())
           throw new NumberFormatException();
         double hours = parsed.doubleValue();
-        if (!Double.isFinite(hours) || hours < 0 || hours > 144)
+        if (!Double.isFinite(hours) || hours < 0 || hours > WeatherStore.FORECAST_DAYS * 24)
           throw new NumberFormatException();
         minutes = (int) Math.round(hours * 60);
         dialog.dismiss();
@@ -675,7 +764,7 @@ public final class WeatherFragment extends Fragment
       }
       catch (NumberFormatException e)
       {
-        field.setError(getString(R.string.weather_duration_error));
+        field.setError(getString(R.string.weather_duration_error, WeatherStore.FORECAST_DAYS * 24));
       }
     }));
     dialog.show();

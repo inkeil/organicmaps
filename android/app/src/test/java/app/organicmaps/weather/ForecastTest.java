@@ -5,7 +5,12 @@ import static org.junit.Assert.*;
 import android.app.Application;
 import android.content.Context;
 import androidx.test.core.app.ApplicationProvider;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import org.json.*;
 import org.junit.Test;
@@ -35,13 +40,13 @@ public class ForecastTest
   @Test
   public void arrivalUsesLocalSunriseAcrossMidnightAndRespectsForecastWindow() throws Exception
   {
-    Forecast forecast = new Forecast(response(), 0);
+    Forecast forecast = new Forecast(response(), 0, 7);
     long start = MIDNIGHT - 1800;
     assertEquals(start, Forecast.arrival(start, 0, 10, 10));
     long summit = Forecast.arrival(start, 120, 3, 4);
     assertEquals(MIDNIGHT + 3600, summit);
-    assertEquals(MIDNIGHT - 64800, forecast.sunAt(start).rise());
-    assertEquals(MIDNIGHT + 21600, forecast.sunAt(summit).rise());
+    assertEquals(MIDNIGHT - 64800, forecast.dayAt(start).rise());
+    assertEquals(MIDNIGHT + 21600, forecast.dayAt(summit).rise());
     assertEquals(0, forecast.indexAt(start));
     assertEquals(1, forecast.indexAt(MIDNIGHT));
     assertEquals(-1, forecast.indexAt(summit));
@@ -63,9 +68,50 @@ public class ForecastTest
     Forecast f = reopened.read(p);
     assertNotNull(f);
     assertEquals(saved, f.fetched);
-    assertEquals(MIDNIGHT + 64800, f.sunAt(MIDNIGHT).set());
+    assertEquals(MIDNIGHT + 64800, f.dayAt(MIDNIGHT).set());
     assertNull(reopened.read(new Forecast.Point(40, 116, 1350)));
     assertThrows(JSONException.class, () -> reopened.save(p, new JSONObject(), saved + 1));
     assertEquals(saved, reopened.read(p).fetched);
+  }
+  @Test
+  public void hourlyBoundsFollowTheLocalDayAcrossDst() throws Exception
+  {
+    LocalDate date = LocalDate.of(2026, 11, 1);
+    ZoneId zone = ZoneId.of("America/New_York");
+    long start = date.atStartOfDay(zone).toEpochSecond();
+    JSONObject json = response().put("timezone", zone.getId());
+    JSONArray times = new JSONArray();
+    for (int i = -1; i <= 25; ++i)
+      times.put(start + i * 3600);
+    json.getJSONObject("hourly").put("time", times);
+    json.getJSONObject("daily")
+        .put("time", new JSONArray().put(start).put(start + 25 * 3600))
+        .put("temperature_2m_max", new JSONArray().put(8).put(JSONObject.NULL));
+    Forecast f = new Forecast(json, 0, 16);
+    assertEquals(1, f.days[0].firstHour());
+    assertEquals(25, f.days[0].endHour() - f.days[0].firstHour());
+    assertEquals(List.of(f.days[0]), f.availableDays(start));
+    assertTrue(f.availableDays(start + 25 * 3600).isEmpty());
+  }
+
+  @Test
+  public void legacyCacheCanBeBrowsedWhileWaitingForTheLongerForecast() throws Exception
+  {
+    Context context = ApplicationProvider.getApplicationContext();
+    WeatherStore store = new WeatherStore(context);
+    Forecast.Point point = new Forecast.Point(45, 116, 200);
+    long now = System.currentTimeMillis();
+    store.save(point, response(), now);
+    File file = new File(new File(context.getNoBackupFilesDir(), "open-meteo-v1"), point.key());
+    JSONObject legacy = new JSONObject().put("forecast", response()).put("fetched", now);
+    Files.write(file.toPath(), legacy.toString().getBytes(StandardCharsets.UTF_8));
+    Forecast cached = store.read(point);
+    assertNotNull(cached);
+    assertFalse(WeatherStore.isFresh(cached));
+    assertEquals(List.of(cached.days[0]), cached.availableDays(MIDNIGHT - 3600));
+    assertEquals(0.0, cached.days[0].low(), 0);
+    assertTrue(Double.isNaN(cached.days[1].high()));
+    store.save(point, response(), now);
+    assertTrue(WeatherStore.isFresh(store.read(point)));
   }
 }

@@ -47226,15 +47226,27 @@ zh-Hant = 行程小時數（0 表示沿線同一時刻）
 
 [weather_duration_error]
 tags = android-app
-en = Enter 0 to 144 hours
-zh-Hans = 请输入 0 至 144 小时
-zh-Hant = 請輸入 0 至 144 小時
+en = Enter 0 to %d hours
+zh-Hans = 请输入 0 至 %d 小时
+zh-Hant = 請輸入 0 至 %d 小時
 
 [weather_hourly]
 tags = android-app
-en = Next 24 hours
-zh-Hans = 未来 24 小时
-zh-Hant = 未來 24 小時
+en = Hourly forecast
+zh-Hans = 逐小时预报
+zh-Hant = 逐小時預報
+
+[weather_days]
+tags = android-app
+en = Daily forecasts (%d)
+zh-Hans = 逐日预报（%d 天）
+zh-Hant = 逐日預報（%d 天）
+
+[weather_day_range]
+tags = android-app
+en = %1$s–%2$s °C · Max rain chance %3$s%%
+zh-Hans = %1$s 至 %2$s °C · 最高降水概率 %3$s%%
+zh-Hant = %1$s 至 %2$s °C · 最高降水機率 %3$s%%
 
 [weather_summary]
 tags = android-app

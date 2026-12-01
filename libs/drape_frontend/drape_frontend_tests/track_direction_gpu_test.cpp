@@ -532,11 +532,13 @@ UNIT_TEST(TrackSlopeColorsGpuTest)
   TEST_GREATER(flat.green(), flat.red(), ());
   auto const up = sample(-30);
   TEST_GREATER(up.red(), up.green(), ());
+  TEST_EQUAL(image.pixel(150, 57), up.rgba(), ());
   // The summit is flat at x=0. The last few pixels of the climb blend into that color.
   TEST(sample(-5) != sample(-15) && sample(-5) != sample(0), ());
   auto const down = sample(30);
   TEST_GREATER(down.blue(), down.red(), ());
   TEST_EQUAL(sample(100).rgba(), QColor(128, 0, 128).rgba(), ());
+  TEST_EQUAL(image.pixel(280, 56), QColor(Qt::white).rgba(), ());
 }
 
 UNIT_TEST(TrackSlopeColorsClippedSelectedGpuTest)
@@ -553,6 +555,24 @@ UNIT_TEST(TrackSlopeColorsClippedSelectedGpuTest)
   {
     TEST_EQUAL(image.pixelColor(x, 35).rgba(), QColor(0xcb, 0x39, 0x34).rgba(), ());
     TEST_EQUAL(image.pixelColor(x, 85).rgba(), QColor(0x28, 0x78, 0xcf).rgba(), ());
-    TEST_EQUAL(image.pixelColor(x, 32).rgba(), QColor(Qt::white).rgba(), ());
+    TEST_EQUAL(image.pixelColor(x, 32).rgba(), QColor(0xcb, 0x39, 0x34).rgba(), ());
+    TEST_EQUAL(image.pixelColor(x, 30).rgba(), QColor(Qt::white).rgba(), ());
   }
+}
+
+UNIT_TEST(TrackSlopeColorsVisibleAtZoom16)
+{
+  using namespace track_direction_gpu_test;
+  // An imported track can have a hairline stroke over a wide, solid green casing.
+  TestTrack track{.m_pathInPixels = {{-120, 0}, {0, 0}, {120, 0}},
+                  .m_layers = {{dp::Color::Green(), 14.0f, 0.0f}, {dp::Color::Purple(), 2.0f, 10.0f}},
+                  .m_altitudes = {100, 500, 100}};
+  auto const image = RenderTracks("Grade fills the track at zoom 16", 320, 80, {track}, {.m_zoom = 16});
+  for (int y = 35; y <= 44; ++y)
+  {
+    TEST_EQUAL(image.pixel(100, y), QColor(0xcb, 0x39, 0x34).rgba(), ());
+    TEST_EQUAL(image.pixel(220, y), QColor(0x28, 0x78, 0xcf).rgba(), ());
+  }
+  TEST_EQUAL(image.pixel(100, 33), QColor(Qt::green).rgba(), ());
+  TEST_EQUAL(image.pixel(100, 31), QColor(Qt::white).rgba(), ());
 }

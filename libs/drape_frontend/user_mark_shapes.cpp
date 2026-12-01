@@ -202,6 +202,8 @@ float constexpr kTrackCombinedEndpointDistance = 12.0f;
 float constexpr kTrackShapeDepthOffset = 1.0f;
 float constexpr kSelectedTrackInnerBorderWidth = 2.0f;  // dp on each side.
 float constexpr kSelectedTrackOuterBorderWidth = 1.0f;
+float constexpr kMinGradeStrokeWidth = 8.0f;  // dp before zoom scaling.
+float constexpr kGradeCasingWidth = 1.0f;     // dp on each side of a multilayer track.
 char const kTrackDirectionBlackSymbol[] = "track-direction-arrow-black";
 char const kTrackDirectionWhiteSymbol[] = "track-direction-arrow-white";
 
@@ -1025,21 +1027,25 @@ void CacheUserLines(ref_ptr<dp::GraphicsContext> context, TileKey const & tileKe
       return;
 
     auto const & topLayer = GetTopLayer(renderInfo);
+    auto const zoomFactor = static_cast<float>(kLineWidthZoomFactor[tileKey.m_zoomLevel - 1]);
+    float const widestWidth = std::ranges::max_element(renderInfo.m_layers, {}, &LineLayer::m_width)->m_width;
+    // Keep a narrow rim of the original casing so the grade occupies the body of the track.
+    float const casing = std::min(widestWidth - topLayer.m_width, 2.0f * kGradeCasingWidth);
+    float const gradeWidth = std::max(kMinGradeStrokeWidth, widestWidth - casing);
+    float const outerWidthIncrease = gradeWidth + casing - widestWidth;
     // All stroke layers share the spline; selection borders surround the widest layer, below every stroke.
     std::vector<LineLayer> selectedLayers;
     if (renderInfo.m_depthLayer == DepthLayer::SelectedUserLineLayer)
     {
       // Borders stay the same width in dp, while stroke widths scale with zoom.
-      auto const zoomFactor = static_cast<float>(kLineWidthZoomFactor[tileKey.m_zoomLevel - 1]);
-      float const width = std::ranges::max(renderInfo.m_layers, {}, &LineLayer::m_width).m_width;
       float const depth = std::ranges::min(renderInfo.m_layers, {}, &LineLayer::m_depth).m_depth;
       auto const innerColor = GetContrastingColor(topLayer.m_color);
       selectedLayers.reserve(renderInfo.m_layers.size() + 2);
       selectedLayers.emplace_back(
           GetContrastingColor(innerColor),
-          width + 2.0f * (kSelectedTrackInnerBorderWidth + kSelectedTrackOuterBorderWidth) / zoomFactor,
+          widestWidth + 2.0f * (kSelectedTrackInnerBorderWidth + kSelectedTrackOuterBorderWidth) / zoomFactor,
           depth - 2.0f * kTrackShapeDepthOffset);
-      selectedLayers.emplace_back(innerColor, width + 2.0f * kSelectedTrackInnerBorderWidth / zoomFactor,
+      selectedLayers.emplace_back(innerColor, widestWidth + 2.0f * kSelectedTrackInnerBorderWidth / zoomFactor,
                                   depth - kTrackShapeDepthOffset);
       // Opaque strokes keep the borders underneath from tinting translucent tracks.
       for (auto const & layer : renderInfo.m_layers)
@@ -1047,8 +1053,7 @@ void CacheUserLines(ref_ptr<dp::GraphicsContext> context, TileKey const & tileKe
     }
     auto const & lineLayers = selectedLayers.empty() ? renderInfo.m_layers : selectedLayers;
     float const shapesDepth = topLayer.m_depth + kTrackShapeDepthOffset;
-    float const trackWidth =
-        topLayer.m_width * static_cast<float>(vs) * static_cast<float>(kLineWidthZoomFactor[tileKey.m_zoomLevel - 1]);
+    float const trackWidth = topLayer.m_width * static_cast<float>(vs) * zoomFactor;
     float const maxArrowHeight = std::min(trackWidth - 2.0f * kTrackArrowInset * static_cast<float>(vs),
                                           kTrackArrowMaxHeight * static_cast<float>(vs));
     float const arrowScale = std::max(0.0f, maxArrowHeight / (kTrackArrowHeight * static_cast<float>(vs)));
@@ -1103,6 +1108,10 @@ void CacheUserLines(ref_ptr<dp::GraphicsContext> context, TileKey const & tileKe
         }
         for (auto const & layer : lineLayers)
         {
+          bool const isTopLayer = layer.m_depth == topLayer.m_depth;
+          float width = layer.m_width;
+          if (strip)
+            width = isTopLayer ? gradeWidth : width + outerWidthIncrease;
           LineViewParams params;
           params.m_tileCenter = tileRect.Center();
           params.m_baseGtoPScale = 1.0f;
@@ -1112,12 +1121,11 @@ void CacheUserLines(ref_ptr<dp::GraphicsContext> context, TileKey const & tileKe
           params.m_depthTestEnabled = true;
           params.m_depth = layer.m_depth;
           params.m_depthLayer = renderInfo.m_depthLayer;
-          params.m_width = static_cast<float>(layer.m_width * vs * kLineWidthZoomFactor[tileKey.m_zoomLevel - 1]);
+          params.m_width = static_cast<float>(width * vs * zoomFactor);
           params.m_minVisibleScale = 1;
           params.m_rank = 0;
 
-          LineShape(clippedSpline, params,
-                    layer.m_depth == topLayer.m_depth ? std::move(colorCoords) : std::vector<glsl::vec2>{})
+          LineShape(clippedSpline, params, isTopLayer ? std::move(colorCoords) : std::vector<glsl::vec2>{})
               .Draw(context, make_ref(&batcher), textures);
         }
 

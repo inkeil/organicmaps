@@ -14,6 +14,8 @@
 
 #include "platform/placement_settings.hpp"
 
+#include "geometry/point_with_altitude.hpp"
+
 #include <optional>
 #include <vector>
 
@@ -129,7 +131,7 @@ public:
   virtual bool IsVisible() const = 0;
   virtual bool HasDirection() const = 0;
 
-  using GeometryFnT = std::function<void(std::vector<m2::PointD> &&)>;
+  using GeometryFnT = std::function<void(std::vector<geometry::PointWithAltitude> const &)>;
   virtual void ForEachGeometry(GeometryFnT && fn) const = 0;
 
 private:

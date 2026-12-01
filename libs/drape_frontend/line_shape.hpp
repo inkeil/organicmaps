@@ -35,7 +35,7 @@ public:
 class LineShape : public MapShape
 {
 public:
-  LineShape(m2::SharedSpline const & spline, LineViewParams const & params);
+  LineShape(m2::SharedSpline const & spline, LineViewParams const & params, std::vector<glsl::vec2> colorCoords = {});
 
   void Prepare(ref_ptr<dp::TextureManager> textures) const override;
   void Draw(ref_ptr<dp::GraphicsContext> context, ref_ptr<dp::Batcher> batcher,
@@ -57,6 +57,8 @@ private:
 
   LineViewParams m_params;
   m2::SharedSpline m_spline;
+  // Optional per-vertex UVs on the solid line's color atlas.
+  std::vector<glsl::vec2> m_colorCoords;
   mutable std::unique_ptr<LineShapeInfo> m_lineShapeInfo;
   mutable bool m_isSimple;
 };

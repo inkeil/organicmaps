@@ -130,8 +130,9 @@ void UserMarkGenerator::UpdateIndex(kml::MarkGroupId groupId)
       if (zoomLevel < startZoom)
         continue;
 
-      for (auto const & spline : params.m_splines)
+      for (auto const & line : params.m_splines)
       {
+        auto const & spline = line.m_geometry;
         auto const cov = CalcTilesCoverage(spline->GetRect(), zoomLevel, nullptr);
         if (cov.IsOneTile())  // Most likely path
           tiles.emplace(cov.m_minTileX, cov.m_minTileY, zoomLevel);

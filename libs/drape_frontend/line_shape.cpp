@@ -92,6 +92,8 @@ public:
   //    return static_cast<uint32_t>(m_joinGeom.size());
   //  }
 
+  void SetColorCoord(glsl::vec2 coord) { m_colorCoord = coord; }
+
   float GetHalfWidth() { return m_params.m_pxHalfWidth; }
 
   dp::BindingInfo const & GetCapBindingInfo() override { return GetBindingInfo(); }
@@ -112,7 +114,7 @@ protected:
   // TGeometryBuffer m_joinGeom;
 
   BaseBuilderParams m_params;
-  glsl::vec2 const m_colorCoord;
+  glsl::vec2 m_colorCoord;
   glsl::vec2 const m_colorCoordLeft;
   glsl::vec2 const m_colorCoordRight;
 };
@@ -205,8 +207,7 @@ public:
   void SubmitVertex(glsl::vec3 const & pivot, glsl::vec2 const & normal, bool isLeft)
   {
     float const halfWidth = GetHalfWidth();
-    m_geometry.emplace_back(pivot, TNormal(halfWidth * normal, halfWidth * GetSide(isLeft)),
-                            isLeft ? m_colorCoordLeft : m_colorCoordRight);
+    m_geometry.emplace_back(pivot, TNormal(halfWidth * normal, halfWidth * GetSide(isLeft)), m_colorCoord);
   }
 
   void SubmitJoin(glsl::vec2 const & pos, glsl::vec2 const & tangentIn, glsl::vec2 const & tangentOut)
@@ -349,12 +350,17 @@ private:
 };
 }  // namespace
 
-LineShape::LineShape(m2::SharedSpline const & spline, LineViewParams const & params)
+LineShape::LineShape(m2::SharedSpline const & spline, LineViewParams const & params,
+                     std::vector<glsl::vec2> colorCoords)
   : m_params(params)
   , m_spline(spline)
+  , m_colorCoords(std::move(colorCoords))
   , m_isSimple(false)
 {
   ASSERT_GREATER(m_spline->GetPath().size(), 1, ());
+  ASSERT(m_colorCoords.empty() ||
+             (m_colorCoords.size() == spline->GetSize() && params.m_pattern.empty() && params.m_rainbowColors.empty()),
+         ());
 }
 
 template <typename TBuilder>
@@ -396,7 +402,7 @@ void LineShape::ForEachSplineSection(FnT && fn) const
     glsl::vec2 const tangent = glsl::ToVec2(tanlen.first);
 
     fn(ToShapeVertex2(path[i]), ToShapeVertex2(path[j]), tangent, tanlen.second, {-tangent.y, tangent.x},
-       {tangent.y, -tangent.x}, (i == 0 ? 0x1 : 0) + (j == sz ? 0x2 : 0));
+       {tangent.y, -tangent.x}, i, j);
 
     i = j;
   }
@@ -418,7 +424,7 @@ void LineShape::Construct<DashedLineBuilder>(DashedLineBuilder & builder) const
 
   float offset = 0;
   ForEachSplineSection([&](glsl::vec2 const & p1, glsl::vec2 const & p2, glsl::vec2 const & tangent, float toDraw,
-                           glsl::vec2 const & leftNormal, glsl::vec2 const & rightNormal, int)
+                           glsl::vec2 const & leftNormal, glsl::vec2 const & rightNormal, size_t, size_t)
   {
     glsl::vec2 currPivot = p1;
     do
@@ -465,19 +471,22 @@ void LineShape::Construct<SolidLineBuilder>(SolidLineBuilder & builder) const
 
   glsl::vec2 prevTangent(0, 0);
   ForEachSplineSection([&](glsl::vec2 const & p1, glsl::vec2 const & p2, glsl::vec2 const & tangent, double,
-                           glsl::vec2 const & leftNormal, glsl::vec2 const & rightNormal, int flag)
+                           glsl::vec2 const & leftNormal, glsl::vec2 const & rightNormal, size_t i, size_t j)
   {
+    if (!m_colorCoords.empty())
+      builder.SetColorCoord(m_colorCoords[i]);
     builder.SubmitVertex({p1, m_params.m_depth}, rightNormal, false /* isLeft */);
     builder.SubmitVertex({p1, m_params.m_depth}, leftNormal, true /* isLeft */);
+    if (i == 0)
+      builder.SubmitCap(p1);
+    else if (generateJoins)
+      builder.SubmitJoin(p1, prevTangent, tangent);
+
+    if (!m_colorCoords.empty())
+      builder.SetColorCoord(m_colorCoords[j]);
     builder.SubmitVertex({p2, m_params.m_depth}, rightNormal, false /* isLeft */);
     builder.SubmitVertex({p2, m_params.m_depth}, leftNormal, true /* isLeft */);
-
-    // Generate joins.
-    if (flag & 0x1)  // p1 - first point
-      builder.SubmitCap(p1);
-    else if (generateJoins)  // p1 - middle point
-      builder.SubmitJoin(p1, prevTangent, tangent);
-    if (flag & 0x2)  // p2 - last point
+    if (j + 1 == m_spline->GetSize())
       builder.SubmitCap(p2);
     prevTangent = tangent;
   });
@@ -491,8 +500,12 @@ void LineShape::Construct<SimpleSolidLineBuilder>(SimpleSolidLineBuilder & build
   ASSERT_GREATER(path.size(), 1, ());
 
   // Build geometry.
-  for (m2::PointD const & pt : path)
-    builder.SubmitVertex(glsl::vec3(ToShapeVertex2(pt), m_params.m_depth));
+  for (size_t i = 0; i < path.size(); ++i)
+  {
+    if (!m_colorCoords.empty())
+      builder.SetColorCoord(m_colorCoords[i]);
+    builder.SubmitVertex(glsl::vec3(ToShapeVertex2(path[i]), m_params.m_depth));
+  }
 }
 
 bool LineShape::CanBeSimplified(int & lineWidth) const

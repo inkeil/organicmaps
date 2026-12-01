@@ -62,16 +62,121 @@ struct nth<1, m2::PointD>
 
 namespace df
 {
-void UserLineRenderParams::AddSpline(std::vector<m2::PointD> const & points)
+namespace
+{
+struct GradeStop
+{
+  float m_grade;
+  uint32_t m_rgb;
+};
+constexpr GradeStop kGradeStops[] = {
+    {-0.10f, 0x2878cf}, {0.0f, 0x32a65a}, {0.05f, 0xf1c232}, {0.10f, 0xef822a}, {0.15f, 0xcb3934}};
+
+// Average the grade over 30 m to damp metre-scale GPS height noise. On sparsely sampled
+// tracks keep the measured grade in the middle of long edges, between turns in the elevation profile.
+double constexpr kGradeRadiusMeters = 15.0;
+float constexpr kMinGradeChange = 0.001f;  // 0.1 percentage point.
+
+UserLineSpline BuildGradedSpline(std::span<geometry::PointWithAltitude const> points)
+{
+  std::vector<double> distances = {0.0};
+  distances.reserve(points.size());
+  for (size_t i = 1; i < points.size(); ++i)
+    distances.push_back(distances.back() + mercator::DistanceOnEarth(points[i - 1], points[i]));
+
+  auto spline = std::make_unique<m2::Spline>(points.size());
+  std::vector<float> grades;
+  grades.reserve(points.size());
+  auto const addVertex = [&](m2::PointD const & point, double grade)
+  {
+    spline->AddPoint(point);
+    if (grades.size() < spline->GetSize())
+      grades.push_back(static_cast<float>(grade));
+  };
+
+  auto const add = [&](m2::PointD const & point, double grade)
+  {
+    if (!grades.empty())
+    {
+      // Vertex-texture-fetch shaders interpolate RGB. Keep the intervening palette colors on abrupt grade changes.
+      double const from = grades.back();
+      auto const start = spline->GetPath().back();
+      for (size_t j = 0; j < std::size(kGradeStops); ++j)
+      {
+        auto const stop = kGradeStops[from < grade ? j : std::size(kGradeStops) - 1 - j].m_grade;
+        if (std::min(from, grade) < stop && stop < std::max(from, grade))
+          addVertex(start + (point - start) * ((stop - from) / (grade - from)), stop);
+      }
+    }
+    addVertex(point, grade);
+  };
+
+  size_t left = 0, right = 0;
+  auto const heightAt = [&](double distance, size_t & edge)
+  {
+    while (edge + 2 < points.size() && distances[edge + 1] <= distance)
+      ++edge;
+    double const length = distances[edge + 1] - distances[edge];
+    double const t = length > 0 ? (distance - distances[edge]) / length : 0.0;
+    return std::lerp(double(points[edge].GetAltitude()), double(points[edge + 1].GetAltitude()), t);
+  };
+  double previousGrade = 0.0;
+  for (size_t i = 0; i < points.size(); ++i)
+  {
+    double const lo = std::max(0.0, distances[i] - kGradeRadiusMeters);
+    double const hi = std::min(distances.back(), distances[i] + kGradeRadiusMeters);
+    double const grade = hi > lo ? (heightAt(hi, right) - heightAt(lo, left)) / (hi - lo) : 0.0;
+    if (i > 0)
+    {
+      double const length = distances[i] - distances[i - 1];
+      if (length > 2 * kGradeRadiusMeters)
+      {
+        double const edgeGrade = (points[i].GetAltitude() - points[i - 1].GetAltitude()) / length;
+        auto const offset = (points[i].GetPoint() - points[i - 1].GetPoint()) * (kGradeRadiusMeters / length);
+        if (std::abs(edgeGrade - previousGrade) > kMinGradeChange)
+          add(points[i - 1].GetPoint() + offset, edgeGrade);
+        if (std::abs(edgeGrade - grade) > kMinGradeChange)
+          add(points[i].GetPoint() - offset, edgeGrade);
+      }
+    }
+    add(points[i], grade);
+    previousGrade = grade;
+  }
+  return {std::move(spline), std::move(grades)};
+}
+}  // namespace
+
+void UserLineRenderParams::AddSpline(std::vector<geometry::PointWithAltitude> const & points)
 {
   if (points.size() < 2)
     return;
 
-  auto spline = std::make_unique<m2::Spline>(points.size());
-  for (auto const & point : points)
-    spline->AddPoint(point);
-  if (spline->IsValid())
-    m_splines.emplace_back(std::move(spline));
+  auto const hasHeight = [](auto const & p) { return p.GetAltitude() != geometry::kInvalidAltitude; };
+  auto const measuredEdge = [&](size_t i)
+  { return m_hasDirection && hasHeight(points[i]) && hasHeight(points[i + 1]); };
+  for (size_t first = 0; first + 1 < points.size();)
+  {
+    bool const measured = measuredEdge(first);
+    size_t last = first + 1;
+    while (last + 1 < points.size() && measuredEdge(last) == measured)
+      ++last;
+    auto const run = std::span(points).subspan(first, last - first + 1);
+    UserLineSpline line;
+    // Older files store all-zero heights for lines without an elevation profile.
+    if (measured &&
+        std::ranges::any_of(run, [](auto const & p) { return p.GetAltitude() != geometry::kDefaultAltitudeMeters; }))
+      line = BuildGradedSpline(run);
+    else
+    {
+      auto spline = std::make_unique<m2::Spline>(run.size());
+      for (auto const & p : run)
+        spline->AddPoint(p.GetPoint());
+      line.m_geometry = std::move(spline);
+    }
+    if (line.m_geometry->IsValid())
+      m_splines.push_back(std::move(line));
+    first = last;
+  }
 }
 
 namespace
@@ -448,24 +553,85 @@ void GenerateTextShapes(ref_ptr<dp::GraphicsContext> context, ref_ptr<dp::Textur
   }
 }
 
-m2::SharedSpline SimplifySpline(m2::SharedSpline const & in, double minSqrLength)
+m2::SharedSpline SimplifySpline(m2::SharedSpline const & in, double minSqrLength, std::vector<float> * grades = nullptr)
 {
   auto spline = std::make_unique<m2::Spline>(in->GetSize());
 
   m2::PointD lastAddedPoint;
-  for (auto const & point : in->GetPath())
+  for (size_t i = 0; i < in->GetSize(); ++i)
   {
-    if (spline->GetSize() > 1 && point.SquaredLength(lastAddedPoint) < minSqrLength)
+    auto const & point = in->GetPath()[i];
+    bool replace = spline->GetSize() > 1 && point.SquaredLength(lastAddedPoint) < minSqrLength;
+    if (replace && grades)
     {
-      spline->ReplacePoint(point);
+      // Replacing the end of a long constant-grade edge by a nearby summit would tint the entire climb.
+      auto const last = spline->GetSize() - 1;
+      replace = std::abs((*grades)[last] - (*grades)[i]) < kMinGradeChange ||
+                math::Pow2(spline->GetTangentAndLength(last - 1).second) < minSqrLength;
     }
+    if (replace)
+      spline->ReplacePoint(point);
     else
     {
       spline->AddPoint(point);
       lastAddedPoint = point;
     }
+    if (grades)
+      (*grades)[spline->GetSize() - 1] = (*grades)[i];
   }
+  if (grades)
+    grades->resize(spline->GetSize());
   return spline;
+}
+
+dp::RainbowColors GetGradePalette(uint8_t alpha)
+{
+  dp::RainbowColors palette;
+  for (auto const & stop : kGradeStops)
+    palette.emplace_back(stop.m_rgb, alpha);
+  return palette;
+}
+
+// A contiguous strip also works on GPUs that sample the line color in the fragment shader.
+std::vector<glsl::vec2> GetGradeColorCoords(std::span<float const> grades,
+                                            dp::TextureManager::RainbowRegion const & strip)
+{
+  auto const cell = (strip.m_uvRight - strip.m_uvLeft) / float(std::size(kGradeStops));
+  std::vector<glsl::vec2> coords;
+  coords.reserve(grades.size());
+  for (float grade : grades)
+  {
+    size_t i = 1;
+    while (i + 1 < std::size(kGradeStops) && grade > kGradeStops[i].m_grade)
+      ++i;
+    float const lo = kGradeStops[i - 1].m_grade, hi = kGradeStops[i].m_grade;
+    float const t = std::clamp((grade - lo) / (hi - lo), 0.0f, 1.0f);
+    // Sample between the last texel center of the lower color and the first of the upper color.
+    coords.push_back(strip.m_uvLeft + (float(i) - 0.25f + 0.5f * t) * cell);
+  }
+  return coords;
+}
+
+// The clipper reports each piece's distance along the (possibly simplified) source spline.
+// Walk both in source order, interpolating the values at new tile-boundary vertices.
+std::vector<float> GetClippedGrades(m2::Spline const & clipped, double offset, m2::Spline const & source,
+                                    std::span<float const> grades, size_t & edge, double & edgeStart)
+{
+  std::vector<float> result;
+  result.reserve(clipped.GetSize());
+  for (size_t i = 0; i < clipped.GetSize(); ++i)
+  {
+    if (i > 0)
+      offset += clipped.GetTangentAndLength(i - 1).second;
+    double length = source.GetTangentAndLength(edge).second;
+    while (edge + 2 < grades.size() && edgeStart + length <= offset)
+    {
+      edgeStart += length;
+      length = source.GetTangentAndLength(++edge).second;
+    }
+    result.push_back(std::lerp(grades[edge], grades[edge + 1], std::clamp((offset - edgeStart) / length, 0.0, 1.0)));
+  }
+  return result;
 }
 
 // SimplifySpline collapses a closed ring smaller than its step into a point or a back-and-forth segment, while
@@ -834,8 +1000,8 @@ void CacheUserLines(ref_ptr<dp::GraphicsContext> context, TileKey const & tileKe
 
       auto const & topLayer = GetTopLayer(renderInfo);
       float const depth = topLayer.m_depth + 2.0f * kTrackShapeDepthOffset;
-      auto const & start = renderInfo.m_splines.front()->GetPath().front();
-      auto const & finish = renderInfo.m_splines.back()->GetPath().back();
+      auto const & start = renderInfo.m_splines.front().m_geometry->GetPath().front();
+      auto const & finish = renderInfo.m_splines.back().m_geometry->GetPath().back();
       bool const combined =
           start.SquaredLength(finish) <= math::Pow2(kTrackCombinedEndpointDistance * vs * pixelToGlobalScale);
       auto const cacheEndpoint = [&](m2::PointD const & point, TrackEndpoint endpoint)
@@ -895,21 +1061,46 @@ void CacheUserLines(ref_ptr<dp::GraphicsContext> context, TileKey const & tileKe
       directionSymbol = GetContrastingColor(topLayer.m_color) == dp::Color::Black() ? kTrackDirectionBlackSymbol
                                                                                     : kTrackDirectionWhiteSymbol;
 
-    // Spline is a shared_ptr here, can reassign later.
-    for (auto spline : renderInfo.m_splines)
+    for (auto const & line : renderInfo.m_splines)
     {
+      auto spline = line.m_geometry;
+      std::span<float const> grades = line.m_grades;
+      std::vector<float> simplifiedGrades;
       if (simplify)
-        spline = SimplifySpline(spline, minSegmentSqrLength);
+      {
+        simplifiedGrades = line.m_grades;
+        spline = SimplifySpline(spline, minSegmentSqrLength, grades.empty() ? nullptr : &simplifiedGrades);
+        grades = simplifiedGrades;
+      }
 
-      if (spline->GetSize() < 2)
+      if (!spline->IsValid())
         continue;
 
       std::vector<double> sourceOffsets;
-      auto const clippedSplines = drawDirection ? m2::ClipSplineByRect(tileRect, spline, sourceOffsets)
-                                                : m2::ClipSplineByRect(tileRect, spline);
+      auto const clippedSplines = drawDirection || !grades.empty()
+                                    ? m2::ClipSplineByRect(tileRect, spline, sourceOffsets)
+                                    : m2::ClipSplineByRect(tileRect, spline);
+      std::optional<dp::TextureManager::RainbowRegion> strip;
+      if (!grades.empty() && !clippedSplines.empty())
+      {
+        uint8_t const alpha = selectedLayers.empty() ? topLayer.m_color.GetAlpha() : 255;
+        strip = textures->GetRainbowRegion(GetGradePalette(alpha));
+      }
+      size_t edge = 0;
+      double edgeStart = 0.0;
       for (size_t clippedIndex = 0; clippedIndex < clippedSplines.size(); ++clippedIndex)
       {
         auto const & clippedSpline = clippedSplines[clippedIndex];
+        std::vector<glsl::vec2> colorCoords;
+        if (strip)
+        {
+          if (clippedSpline.Get() == spline.Get())
+            colorCoords = GetGradeColorCoords(grades, *strip);
+          else
+            colorCoords = GetGradeColorCoords(
+                GetClippedGrades(*clippedSpline, sourceOffsets[clippedIndex], *spline, grades, edge, edgeStart),
+                *strip);
+        }
         for (auto const & layer : lineLayers)
         {
           LineViewParams params;
@@ -925,7 +1116,9 @@ void CacheUserLines(ref_ptr<dp::GraphicsContext> context, TileKey const & tileKe
           params.m_minVisibleScale = 1;
           params.m_rank = 0;
 
-          LineShape(clippedSpline, params).Draw(context, make_ref(&batcher), textures);
+          LineShape(clippedSpline, params,
+                    layer.m_depth == topLayer.m_depth ? std::move(colorCoords) : std::vector<glsl::vec2>{})
+              .Draw(context, make_ref(&batcher), textures);
         }
 
         if (drawDirection)
@@ -935,7 +1128,7 @@ void CacheUserLines(ref_ptr<dp::GraphicsContext> context, TileKey const & tileKe
           params.m_depthTestEnabled = false;
           params.m_depth = shapesDepth;
           params.m_depthLayer = renderInfo.m_depthLayer;
-          params.m_symbolName = directionSymbol;
+          params.m_symbolName = strip ? kTrackDirectionBlackSymbol : directionSymbol;
           params.m_offset = GetNextArrowOffset(sourceOffsets[clippedIndex], pixelToGlobalScale, arrowOffset, arrowStep);
           params.m_step = arrowStep;
           params.m_symbolScale = arrowScale;

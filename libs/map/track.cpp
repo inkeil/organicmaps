@@ -202,14 +202,7 @@ float Track::GetDepth(size_t layerIndex) const
 void Track::ForEachGeometry(GeometryFnT && fn) const
 {
   for (auto const & line : m_data.m_geometry.m_lines)
-  {
-    std::vector<m2::PointD> points;
-    points.reserve(line.size());
-    for (auto const & pt : line)
-      points.push_back(pt.GetPoint());
-
-    fn(std::move(points));
-  }
+    fn(line);
 }
 
 void Track::Attach(kml::MarkGroupId groupId)

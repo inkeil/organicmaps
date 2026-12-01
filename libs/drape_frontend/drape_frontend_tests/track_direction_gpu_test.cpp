@@ -87,6 +87,7 @@ struct TestTrack
   bool m_selected = false;
   std::vector<std::vector<m2::PointD>> m_otherPathsInPixels = {};
   bool m_visible = true;
+  geometry::Altitudes m_altitudes = {};
 };
 
 struct RenderOptions
@@ -132,11 +133,12 @@ QImage RenderTracks(char const * title, uint32_t width, uint32_t height, std::ve
       params->m_visible = track.m_visible;
       auto const addPath = [&](std::vector<m2::PointD> const & points)
       {
-        std::vector<m2::PointD> path;
+        std::vector<geometry::PointWithAltitude> path;
         path.reserve(points.size());
-        for (auto const & point : points)
-          path.push_back(center + (point + kPixelOffset) * scale);
-        params->m_splines.emplace_back(std::move(path));
+        for (size_t j = 0; j < points.size(); ++j)
+          path.emplace_back(center + (points[j] + kPixelOffset) * scale,
+                            track.m_altitudes.empty() ? geometry::kInvalidAltitude : track.m_altitudes.at(j));
+        params->AddSpline(path);
       };
       addPath(track.m_pathInPixels);
       for (auto const & path : track.m_otherPathsInPixels)
@@ -516,5 +518,41 @@ UNIT_TEST(SelectedTrackTranslucentLayersGpuTest)
              background == dp::Color::White() ? "selected-track-translucent-white" : "selected-track-translucent-black",
              image, opaque),
          ("Selected tracks use their original RGB colors without tinting", background));
+  }
+}
+
+UNIT_TEST(TrackSlopeColorsGpuTest)
+{
+  using namespace track_direction_gpu_test;
+  TestTrack track = {{{-140, 0}, {-60, 0}, {0, 0}, {60, 0}, {140, 0}}, {{dp::Color::Purple(), 5.0f, 0.0f}}};
+  track.m_altitudes = {100, 100, 120, 100, geometry::kInvalidAltitude};
+  auto const image = RenderTracks("Slope colors and missing altitude", 360, 120, {track}, {.m_zoom = 17});
+  auto const sample = [&](int x) { return image.pixelColor(180 + x, 60); };
+  auto const flat = sample(-100);
+  TEST_GREATER(flat.green(), flat.red(), ());
+  auto const up = sample(-30);
+  TEST_GREATER(up.red(), up.green(), ());
+  // The summit is flat at x=0. The last few pixels of the climb blend into that color.
+  TEST(sample(-5) != sample(-15) && sample(-5) != sample(0), ());
+  auto const down = sample(30);
+  TEST_GREATER(down.blue(), down.red(), ());
+  TEST_EQUAL(sample(100).rgba(), QColor(128, 0, 128).rgba(), ());
+}
+
+UNIT_TEST(TrackSlopeColorsClippedSelectedGpuTest)
+{
+  using namespace track_direction_gpu_test;
+  // The path leaves the tile on the right and re-enters on a descending edge.
+  TestTrack track{.m_pathInPixels = {{-340, 25}, {340, 25}, {340, -25}, {-340, -25}},
+                  .m_layers = {{dp::Color::White(), 9.0f, 0.0f}, {dp::Color(70, 50, 80, 100), 5.0f, 10.0f}},
+                  .m_selected = true,
+                  .m_altitudes = {100, 900, 900, 100}};
+  auto const image = RenderTracks("Selected slope colors across tile edges", 480, 120, {track},
+                                  {.m_zoom = 15, .m_background = dp::Color::Black()});
+  for (int x : {60, 220, 420})
+  {
+    TEST_EQUAL(image.pixelColor(x, 35).rgba(), QColor(0xcb, 0x39, 0x34).rgba(), ());
+    TEST_EQUAL(image.pixelColor(x, 85).rgba(), QColor(0x28, 0x78, 0xcf).rgba(), ());
+    TEST_EQUAL(image.pixelColor(x, 32).rgba(), QColor(Qt::white).rgba(), ());
   }
 }

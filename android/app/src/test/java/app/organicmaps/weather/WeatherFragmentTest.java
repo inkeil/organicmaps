@@ -7,17 +7,17 @@ import android.app.Application;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ListView;
+import android.widget.RadioButton;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
+import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
-import androidx.lifecycle.ViewModelProvider;
 import app.organicmaps.R;
+import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.bookmarks.data.Track;
-import app.organicmaps.widget.placepage.PlacePageViewModel;
 import java.time.*;
 import org.json.*;
 import org.junit.After;
@@ -85,8 +85,7 @@ public class WeatherFragmentTest
 
   private void show(MapObject place)
   {
-    new ViewModelProvider(host).get(PlacePageViewModel.class).setMapObject(place);
-    host.getSupportFragmentManager().beginTransaction().add(frame.getId(), new WeatherFragment()).commitNow();
+    host.getSupportFragmentManager().beginTransaction().add(frame.getId(), WeatherFragment.forPlace(place)).commitNow();
   }
 
   private void awaitText(String label) throws InterruptedException
@@ -123,10 +122,6 @@ public class WeatherFragmentTest
     try (MockedStatic<WeatherRefreshWorker> background = mockStatic(WeatherRefreshWorker.class))
     {
       show(place);
-      assertNull(find(frame, host.getString(R.string.weather_hourly)));
-      Button toggle = (Button) find(frame, host.getString(R.string.weather_here));
-      assertNotNull(toggle);
-      toggle.performClick();
       awaitText(host.getString(R.string.weather_hourly));
       assertNotNull(find(frame, host.getString(R.string.weather_sun, "06:00", "18:00")));
       assertNotNull(find(frame, host.getString(R.string.weather_source)));
@@ -134,7 +129,8 @@ public class WeatherFragmentTest
       assertNotNull(find(frame, host.getString(R.string.weather_day_range, "15", "25", "15")));
       assertNotNull(find(frame, "00:00"));
       assertNotNull(find(frame, "23:00"));
-      toggle.performClick();
+      frame.findViewById(R.id.weather_close).performClick();
+      host.getSupportFragmentManager().executePendingTransactions();
       assertNull(find(frame, host.getString(R.string.weather_hourly)));
     }
   }
@@ -154,12 +150,101 @@ public class WeatherFragmentTest
     try (var jobs = mockStatic(WeatherRefreshWorker.class))
     {
       show(track);
-      find(frame, host.getString(R.string.weather_track)).performClick();
+      assertNotNull(find(frame, host.getString(R.string.weather_track)));
       awaitText(host.getString(R.string.weather_offline_points, 3, 3));
       chooseLastDay(host.getString(R.string.weather_start) + " · " + host.getString(R.string.weather_days, 16));
       for (int label : new int[] {R.string.weather_start, R.string.weather_peak, R.string.weather_finish})
-        assertNotNull(find(frame, host.getString(label) + " · "));
+        assertNotNull(find(frame, host.getString(label)));
+      find(frame, host.getString(R.string.weather_peak)).performClick();
+      assertTrue(((RadioButton) find(frame, host.getString(R.string.weather_peak))).isChecked());
+      find(frame, host.getString(R.string.weather_cache_track)).performClick();
+      awaitText(host.getString(R.string.weather_hourly));
+      jobs.verify(
+          ()
+              -> WeatherRefreshWorker.schedule(any(), argThat(points -> points.size() == 3), anyLong(), anyLong()),
+          atLeastOnce());
       assertNotNull(find(frame, host.getString(R.string.weather_sun, "06:15", "18:00")));
+    }
+  }
+
+  @org.robolectric.annotation.Implements(Framework.class)
+  public static class MapFramework
+  {
+    static double[] center;
+    static Framework.MapPointsListener listener;
+    @org.robolectric.annotation.Implementation
+    protected static double[] nativeGetScreenRectCenter()
+    {
+      return center;
+    }
+    @org.robolectric.annotation.Implementation
+    protected static String nativeGetAddress(double lat, double lon)
+    {
+      return lat == 40 ? "Valley" : "Summit";
+    }
+    @org.robolectric.annotation.Implementation
+    protected static void nativeWatchMapPoints(double[] points, Framework.MapPointsListener callback)
+    {
+      listener = callback;
+    }
+  }
+
+  @Test
+  @Config(shadows = MapFramework.class)
+  public void mapCenterStaysAtOpenedLocationUntilExplicitlyRetargeted() throws Exception
+  {
+    WeatherStore store = new WeatherStore(host);
+    store.save(new Forecast.Point(40, 116, Double.NaN), forecast(), System.currentTimeMillis());
+    store.save(new Forecast.Point(41, 117, Double.NaN), forecast(), System.currentTimeMillis());
+    FrameLayout markers = new FrameLayout(host);
+    markers.setId(R.id.forecast_map_markers);
+    frame.addView(markers);
+    try (var jobs = mockStatic(WeatherRefreshWorker.class))
+    {
+      MapFramework.center = new double[] {40, 116};
+      host.getSupportFragmentManager().beginTransaction().add(frame.getId(), WeatherFragment.atMapCenter()).commitNow();
+      awaitText(host.getString(R.string.weather_hourly));
+      assertEquals(1, markers.getChildCount());
+      MapFramework.center = new double[] {41, 117};
+      MapFramework.listener.onPositions(new double[] {0.1, 0.2});
+      assertTrue(((TextView) frame.findViewById(R.id.weather_heading)).getText().toString().contains("Valley"));
+      View retarget = frame.findViewById(R.id.weather_retarget);
+      assertEquals(View.VISIBLE, retarget.getVisibility());
+      retarget.performClick();
+      awaitText(host.getString(R.string.weather_hourly));
+      assertTrue(((TextView) frame.findViewById(R.id.weather_heading)).getText().toString().contains("Summit"));
+      assertEquals(View.GONE, retarget.getVisibility());
+      var fm = host.getSupportFragmentManager();
+      Fragment old = fm.findFragmentById(frame.getId());
+      var state = fm.saveFragmentInstanceState(old);
+      WeatherFragment restored = new WeatherFragment();
+      restored.setArguments(old.requireArguments());
+      restored.setInitialSavedState(state);
+      fm.beginTransaction().replace(frame.getId(), restored).commitNow();
+      awaitText(host.getString(R.string.weather_hourly));
+      assertTrue(((TextView) frame.findViewById(R.id.weather_heading)).getText().toString().contains("Summit"));
+      assertEquals(1, markers.getChildCount());
+      frame.findViewById(R.id.weather_close).performClick();
+      host.getSupportFragmentManager().executePendingTransactions();
+      assertEquals(0, markers.getChildCount());
+    }
+  }
+
+  @Test
+  public void returningToStartSharesOneWeatherChoice() throws Exception
+  {
+    Track track = mock(Track.class);
+    when(track.getForecastPoints())
+        .thenReturn(new double[] {40, 116, 100, 0, 40.1, 116, 650, 8000, 40.00004, 116, 100, 16000});
+    when(track.getElevationActivePointDistance()).thenReturn(-1.0);
+    new WeatherStore(host).save(new Forecast.Point(40, 116, 100), forecast(), System.currentTimeMillis());
+    try (var jobs = mockStatic(WeatherRefreshWorker.class))
+    {
+      show(track);
+      awaitText(host.getString(R.string.weather_hourly));
+      assertTrue(((RadioButton) find(frame, host.getString(R.string.weather_round_trip))).isChecked());
+      assertNull(find(frame, host.getString(R.string.weather_finish)));
+      assertNotNull(find(frame, host.getString(R.string.weather_peak)));
     }
   }
 

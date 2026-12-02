@@ -47367,3 +47367,27 @@ tags = android-app
 en = Nearby cached forecast · %s km away
 zh-Hans = 附近的缓存预报 · 相距 %s 公里
 zh-Hant = 附近的快取預報 · 相距 %s 公里
+
+[weather_map_center]
+tags = android-app
+en = Weather at map center
+zh-Hans = 地图中心天气
+zh-Hant = 地圖中心天氣
+
+[weather_view_here]
+tags = android-app
+en = Show weather at new map center
+zh-Hans = 查看新地图中心的天气
+zh-Hant = 查看新地圖中心的天氣
+
+[weather_round_trip]
+tags = android-app
+en = Start / finish
+zh-Hans = 起终点
+zh-Hant = 起終點
+
+[weather_cache_track]
+tags = android-app
+en = Cache forecasts along track
+zh-Hans = 缓存沿途预报
+zh-Hant = 快取沿途預報

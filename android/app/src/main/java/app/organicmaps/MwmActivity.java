@@ -121,6 +121,7 @@ import app.organicmaps.util.Utils;
 import app.organicmaps.util.WindowInsetUtils.BaselinePaddingInsetsListener;
 import app.organicmaps.util.bottomsheet.MenuBottomSheetFragment;
 import app.organicmaps.util.bottomsheet.MenuBottomSheetItem;
+import app.organicmaps.weather.WeatherFragment;
 import app.organicmaps.widget.placepage.PlacePageController;
 import app.organicmaps.widget.placepage.PlacePageViewModel;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -852,6 +853,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
       LocationState.nativeSwitchToNextMode();
     }
     case toggleMapLayer -> toggleMapLayerBottomSheet();
+    case weather -> showWeather(null);
     case bookmarks -> showBookmarks();
     case search -> showSearch("");
     case menu ->
@@ -862,6 +864,26 @@ public class MwmActivity extends BaseMwmFragmentActivity
     case help -> showHelp();
     case trackRecordingStatus -> toggleTrackRecordingPP();
     }
+  }
+
+  public void showWeather(@Nullable MapObject object)
+  {
+    FragmentManager fm = getSupportFragmentManager();
+    if (fm.isStateSaved())
+      return;
+    WeatherFragment weather = object == null ? WeatherFragment.atMapCenter() : WeatherFragment.forPlace(object);
+    closeFloatingPanels();
+    fm.beginTransaction().setReorderingAllowed(true).replace(R.id.weather_container, weather, "map-weather").commit();
+  }
+
+  private boolean closeWeather()
+  {
+    FragmentManager fm = getSupportFragmentManager();
+    Fragment weather = fm.findFragmentByTag("map-weather");
+    if (weather == null || fm.isStateSaved() || weather.isRemoving())
+      return false;
+    fm.beginTransaction().remove(weather).commit();
+    return true;
   }
 
   private boolean closeBottomSheet(String id)
@@ -928,6 +950,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
   public void closeFloatingPanels()
   {
+    closeWeather();
     closeBottomSheet(LAYERS_MENU_ID);
     closeBottomSheet(MAIN_MENU_ID);
     forceCloseSearchFragment();
@@ -1152,14 +1175,15 @@ public class MwmActivity extends BaseMwmFragmentActivity
   public boolean handleBackPress()
   {
     final RoutingController routingController = RoutingController.get();
-    return (closeBottomSheet(MAIN_MENU_ID) || closeBottomSheet(LAYERS_MENU_ID) || collapseNavMenu() || closePlacePage()
-            || closePositionChooser() || closeSearchFragment() || routingController.resetToPlanningStateIfNavigating()
-            || routingController.cancel());
+    return (closeBottomSheet(MAIN_MENU_ID) || closeBottomSheet(LAYERS_MENU_ID) || closeWeather() || collapseNavMenu()
+            || closePlacePage() || closePositionChooser() || closeSearchFragment()
+            || routingController.resetToPlanningStateIfNavigating() || routingController.cancel());
   }
 
   @Override
   public void onPlacePageActivated(@NonNull PlacePageData data)
   {
+    closeWeather();
     // This will open the place page
     mPlacePageViewModel.setMapObject((MapObject) data);
   }

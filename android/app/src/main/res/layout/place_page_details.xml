@@ -18,11 +18,6 @@
     android:background="?ppBackground"
     android:orientation="vertical">
 
-    <androidx.fragment.app.FragmentContainerView
-      android:id="@+id/place_page_weather"
-      android:layout_width="match_parent"
-      android:layout_height="wrap_content" />
-
     <LinearLayout
       android:id="@+id/plus_details"
       android:layout_width="match_parent"

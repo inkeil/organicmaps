@@ -1,9 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<app.organicmaps.maplayer.LayersButton
+<LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"
-  android:id="@+id/layers_button"
-  style="@style/MwmWidget.MapButton"
-  android:contentDescription="@string/layers_title"
-  android:tint="?accentColorSelector"
-  app:srcCompat="@drawable/ic_layers" />
+  android:layout_width="wrap_content"
+  android:layout_height="wrap_content"
+  android:clipChildren="false"
+  android:clipToPadding="false"
+  android:orientation="vertical">
+  <app.organicmaps.maplayer.LayersButton
+    android:id="@+id/layers_button"
+    style="@style/MwmWidget.MapButton"
+    android:contentDescription="@string/layers_title"
+    android:tint="?accentColorSelector"
+    app:srcCompat="@drawable/ic_layers" />
+  <com.google.android.material.floatingactionbutton.FloatingActionButton
+    android:id="@+id/weather_button"
+    style="@style/MwmWidget.MapButton"
+    android:layout_marginTop="@dimen/margin_half"
+    android:contentDescription="@string/weather_map_center"
+    app:srcCompat="@drawable/ic_weather" />
+</LinearLayout>

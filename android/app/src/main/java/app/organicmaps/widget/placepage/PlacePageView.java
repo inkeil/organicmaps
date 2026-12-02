@@ -21,6 +21,7 @@ import android.text.style.UnderlineSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
@@ -756,8 +757,10 @@ public class PlacePageView extends Fragment implements View.OnClickListener, Vie
     updateWikipediaView();
     updateNotesView();
     updatePhoneView();
-    updateViewFragment(app.organicmaps.weather.WeatherFragment.class, "weather", R.id.place_page_weather,
-                       !mMapObject.isTrackRecording());
+    Button weather = requireView().findViewById(R.id.place_page_weather);
+    UiUtils.showIf(!mMapObject.isTrackRecording(), weather);
+    weather.setText(mMapObject.isTrack() ? R.string.weather_track : R.string.weather_here);
+    weather.setOnClickListener(v -> ((MwmActivity) requireActivity()).showWeather(mMapObject));
     updateTrackView();
     updateTrackRecordingView();
   }

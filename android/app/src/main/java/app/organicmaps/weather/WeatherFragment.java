@@ -18,13 +18,15 @@ import android.view.*;
 import android.widget.*;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
 import androidx.fragment.app.*;
-import androidx.lifecycle.ViewModelProvider;
 import app.organicmaps.R;
+import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.*;
 import app.organicmaps.sdk.util.NetworkPolicy;
+import app.organicmaps.util.WindowInsetUtils;
 import app.organicmaps.widget.StackedButtonDialogFragment;
-import app.organicmaps.widget.placepage.PlacePageViewModel;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import java.io.IOException;
 import java.text.NumberFormat;
 import java.time.*;
@@ -39,31 +41,30 @@ public final class WeatherFragment extends Fragment
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final List<Forecast.Stop> stops = new ArrayList<>();
   private final List<Forecast.Point> offlinePoints = new ArrayList<>();
-  private Forecast.Point place;
   private final Map<String, Forecast> data = new HashMap<>();
-  private LinearLayout root, panel;
-  private Button toggle;
+  private View root;
+  private LinearLayout panel;
+  private TextView heading;
+  private Button retarget;
   private ForecastMarkers markers;
   private WeatherStore store;
   private ExecutorService io;
   private Future<?> task;
-  private Track track;
-  private ElevationInfo profile;
-  private Forecast.Stop cursor;
-  private String selection = "";
-  private boolean open, loading, unavailable, policyPending;
+  private boolean track, relation, roundTrip, mapCenter, watchTrack, loading, unavailable, policyPending, firstOpen;
+  private String title;
+  private int selectedLabel;
   private long departure;
   private int minutes, generation, ink, surface;
   private double length;
-  private final Runnable loadAfterDrag = () -> load(false);
+  private final Runnable reload = () -> load(false);
   private final BroadcastReceiver connectivity = new BroadcastReceiver() {
     @Override
     public void onReceive(Context context, Intent intent)
     {
-      if (open && !policyPending && !isInitialStickyBroadcast())
+      if (!policyPending && !isInitialStickyBroadcast())
       {
-        handler.removeCallbacks(loadAfterDrag);
-        handler.postDelayed(loadAfterDrag, 700);
+        handler.removeCallbacks(reload);
+        handler.postDelayed(reload, 700);
       }
     }
   };
@@ -81,153 +82,173 @@ public final class WeatherFragment extends Fragment
     }
   };
 
+  public static WeatherFragment atMapCenter()
+  {
+    double[] center = Framework.nativeGetScreenRectCenter();
+    Bundle args = new Bundle();
+    args.putBoolean("mapCenter", true);
+    args.putDoubleArray("point", center);
+    args.putString("title", Framework.nativeGetAddress(center[0], center[1]));
+    return create(args);
+  }
+
+  public static WeatherFragment forPlace(MapObject object)
+  {
+    Bundle args = new Bundle();
+    args.putString("title", object.getTitle());
+    if (object instanceof Track selected)
+    {
+      // Capture a small snapshot before closing the place page releases the native track selection.
+      double[] samples = selected.getForecastPoints();
+      ElevationInfo profile = samples.length >= 12 ? selected.getElevationInfo() : null;
+      for (int i = 12; i + 3 < samples.length; i += 4)
+        samples[i + 2] = altitudeAt(profile, samples[i + 3]);
+      args.putDoubleArray("samples", samples);
+      args.putBoolean("relation", selected.isRelationTrack());
+      double distance = profile == null ? -1 : selected.getElevationActivePointDistance();
+      if (distance >= 0 && distance <= samples[11])
+      {
+        double[] xy = selected.getElevationActivePointCoordinates();
+        args.putDoubleArray("cursor", new double[] {xy[0], xy[1], altitudeAt(profile, distance), distance});
+      }
+    }
+    else
+      args.putDoubleArray("point", new double[] {object.getLat(), object.getLon()});
+    return create(args);
+  }
+
+  private static WeatherFragment create(Bundle args)
+  {
+    WeatherFragment fragment = new WeatherFragment();
+    fragment.setArguments(args);
+    return fragment;
+  }
+
   @Override
   public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle saved)
   {
-    Context ctx = requireContext();
-    store = new WeatherStore(ctx);
+    Bundle args = requireArguments();
+    store = new WeatherStore(requireContext());
     io = Executors.newSingleThreadExecutor();
-    root = column();
-    root.setPadding(dp(16), 0, dp(16), dp(4));
-    toggle = button("", () -> {
-      open = !open;
-      if (open)
-      {
-        prepareStops();
-        load(true);
-      }
-      else
-        cancelLoad();
-      render();
+    root = inflater.inflate(R.layout.weather_sheet, container, false);
+    panel = root.findViewById(R.id.weather_content);
+    heading = root.findViewById(R.id.weather_heading);
+    retarget = root.findViewById(R.id.weather_retarget);
+    retarget.setOnClickListener(v -> {
+      double[] xy = Framework.nativeGetScreenRectCenter();
+      title = Framework.nativeGetAddress(xy[0], xy[1]);
+      setPlace(xy);
+      departure = 0;
+      retarget.setVisibility(View.GONE);
+      load(true);
     });
-    root.addView(toggle);
-    panel = column();
-    root.addView(panel);
-    markers = new ForecastMarkers(requireActivity().findViewById(R.id.forecast_map_markers));
+    root.findViewById(R.id.weather_close).setOnClickListener(v -> close());
+    markers = new ForecastMarkers(requireActivity().findViewById(R.id.forecast_map_markers), this::onViewportChanged);
     ink = color(android.R.attr.textColorPrimary);
     surface = color(R.attr.ppBackground);
+    View sheet = root.findViewById(R.id.weather_sheet);
+    BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(sheet);
+    root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+      if (b - t != ob - ot)
+        behavior.setPeekHeight(Math.min(dp(240), (b - t) * 2 / 5));
+    });
+    behavior.addBottomSheetCallback(new BottomSheetBehavior.BottomSheetCallback() {
+      @Override
+      public void onStateChanged(View v, int state)
+      {
+        if (state == BottomSheetBehavior.STATE_HIDDEN)
+          close();
+      }
+      @Override
+      public void onSlide(View v, float offset)
+      {}
+    });
+    ViewCompat.setOnApplyWindowInsetsListener(
+        root, WindowInsetUtils.PaddingInsetsListener.allSides(WindowInsetUtils.TYPE_SAFE_DRAWING));
+    title = saved == null ? args.getString("title") : saved.getString("title");
+    mapCenter = args.getBoolean("mapCenter");
+    track = args.containsKey("samples");
+    relation = args.getBoolean("relation");
+    firstOpen = saved == null;
     if (saved != null)
     {
-      selection = saved.getString("selection", "");
-      open = saved.getBoolean("open");
+      selectedLabel = saved.getInt("selected");
+      watchTrack = saved.getBoolean("watchTrack");
       departure = saved.getLong("departure");
       minutes = saved.getInt("minutes");
     }
+    if (track)
+      prepareTrack(args.getDoubleArray("samples"), args.getDoubleArray("cursor"));
+    else
+      setPlace((saved != null && saved.containsKey("point") ? saved : args).getDoubleArray("point"));
+    if (track && departure == 0)
+      departure = Instant.now().getEpochSecond();
+    render();
+    if (firstOpen && track && !stops.isEmpty())
+      centerOn(selectedStop());
     return root;
   }
 
-  @Override
-  public void onViewCreated(View view, Bundle state)
+  private void close()
   {
-    new ViewModelProvider(requireActivity())
-        .get(PlacePageViewModel.class)
-        .getMapObject()
-        .observe(getViewLifecycleOwner(), this::select);
-    getParentFragmentManager().setFragmentResultListener("track-weather-cursor", getViewLifecycleOwner(), (key, b) -> {
-      if (!open || track == null || track.getTrackId() != b.getLong("id"))
-        return;
-      double[] xy = b.getDoubleArray("coordinates");
-      if (xy == null || xy.length != 2)
-        return;
-      updateCursor(xy, b.getDouble("distance"));
-      if (open && !policyPending)
-      {
-        handler.removeCallbacks(loadAfterDrag);
-        handler.postDelayed(loadAfterDrag, 700);
-      }
-    });
+    FragmentManager fm = getParentFragmentManager();
+    if (!fm.isStateSaved() && !isRemoving())
+      fm.beginTransaction().remove(this).commit();
   }
 
-  private void select(MapObject object)
+  private void setPlace(double[] xy)
   {
-    if (object == null || object.isTrackRecording())
-    {
-      cancelLoad();
-      open = false;
-      stops.clear();
-      track = null;
-      place = null;
-      root.setVisibility(View.GONE);
-      markers.clear();
-      return;
-    }
-    Track next = object instanceof Track ? (Track) object : null;
-    String key = next == null ? object.getLat() + "," + object.getLon() : next.getTrackId() + "/" + next.getTitle();
-    boolean changed = !key.equals(selection);
-    if (!changed && place != null && next == track)
-      return;
-    cancelLoad();
-    if (changed)
-    {
-      open = false;
-      minutes = 0;
-      departure = 0;
-    }
-    selection = key;
-    track = next;
-    profile = null;
-    cursor = null;
+    Forecast.Point point = new Forecast.Point(xy[0], xy[1], Double.NaN);
     stops.clear();
-    data.clear();
-    unavailable = false;
+    stops.add(new Forecast.Stop(R.string.weather_title_point, point, 0));
     offlinePoints.clear();
-    place = new Forecast.Point(object.getLat(), object.getLon(), Double.NaN);
-    root.setVisibility(View.VISIBLE);
-    if (open)
-    {
-      prepareStops();
-      load(false);
-    }
-    render();
+    offlinePoints.add(point);
+    data.clear();
   }
 
-  private void prepareStops()
+  private void onViewportChanged()
   {
-    if (!stops.isEmpty())
-    {
-      if (track != null && profile != null)
-        updateCursor(track.getElevationActivePointCoordinates(), track.getElevationActivePointDistance());
+    if (!mapCenter || stops.isEmpty())
       return;
-    }
-    if (track == null)
-    {
-      stops.add(new Forecast.Stop(R.string.weather_title_point, place, 0));
-      offlinePoints.add(place);
-      return;
-    }
-    double[] samples = track.getForecastPoints();
+    double[] xy = Framework.nativeGetScreenRectCenter();
+    Forecast.Point p = stops.get(0).point();
+    float[] distance = new float[1];
+    Location.distanceBetween(p.lat(), p.lon(), xy[0], xy[1], distance);
+    retarget.setVisibility(distance[0] >= 100 ? View.VISIBLE : View.GONE);
+  }
+
+  private void centerOn(Forecast.Stop stop)
+  {
+    if (requireActivity().findViewById(R.id.forecast_map_markers) != null)
+      Framework.nativeSetViewportCenter(stop.point().lat(), stop.point().lon(), Framework.nativeGetDrawScale());
+  }
+
+  private void prepareTrack(double[] samples, double[] cursor)
+  {
+    stops.clear();
+    offlinePoints.clear();
     if (samples.length < 12)
       return;
-    profile = track.getElevationInfo();
     length = samples[11];
+    float[] endpointDistance = new float[1];
+    Location.distanceBetween(samples[0], samples[1], samples[8], samples[9], endpointDistance);
+    roundTrip = endpointDistance[0] <= 30;
     int[] labels = {R.string.weather_start, R.string.weather_peak, R.string.weather_finish};
-    for (int n = 0; n < samples.length; n += 4)
+    for (int i = 0; i + 3 < samples.length; i += 4)
     {
-      if (!Double.isFinite(samples[n + 3]))
+      if (!Double.isFinite(samples[i + 3]))
         continue;
-      double altitude = n < 12 ? samples[n + 2] : altitudeAt(samples[n + 3]);
-      Forecast.Point p = new Forecast.Point(samples[n], samples[n + 1], altitude);
+      Forecast.Point p = new Forecast.Point(samples[i], samples[i + 1], samples[i + 2]);
       offlinePoints.add(p);
-      if (n < 12)
-        stops.add(new Forecast.Stop(labels[n / 4], p, samples[n + 3]));
+      if (i < 12)
+        stops.add(new Forecast.Stop(labels[i / 4], p, samples[i + 3]));
     }
-    double distance = track.getElevationActivePointDistance();
-    if (distance >= 0 && profile != null)
-      updateCursor(track.getElevationActivePointCoordinates(), distance);
+    if (cursor != null)
+      stops.add(
+          new Forecast.Stop(R.string.weather_cursor, new Forecast.Point(cursor[0], cursor[1], cursor[2]), cursor[3]));
   }
 
-  private void updateCursor(double[] xy, double distance)
-  {
-    if (!Double.isFinite(distance) || distance < 0 || distance > length)
-    {
-      cursor = null;
-      return;
-    }
-    cursor =
-        new Forecast.Stop(R.string.weather_cursor, new Forecast.Point(xy[0], xy[1], altitudeAt(distance)), distance);
-  }
-
-  private double altitudeAt(double distance)
+  private static double altitudeAt(ElevationInfo profile, double distance)
   {
     double altitude = Double.NaN;
     if (profile != null)
@@ -262,8 +283,8 @@ public final class WeatherFragment extends Fragment
     ContextCompat.registerReceiver(requireContext(), connectivity,
                                    new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION),
                                    ContextCompat.RECEIVER_NOT_EXPORTED);
-    if (open && !stops.isEmpty())
-      load(false);
+    load(firstOpen);
+    firstOpen = false;
   }
 
   @Override
@@ -280,7 +301,7 @@ public final class WeatherFragment extends Fragment
     ++generation;
     loading = false;
     policyPending = false;
-    handler.removeCallbacks(loadAfterDrag);
+    handler.removeCallbacks(reload);
     if (task != null)
       task.cancel(true);
   }
@@ -289,8 +310,14 @@ public final class WeatherFragment extends Fragment
   public void onSaveInstanceState(Bundle b)
   {
     super.onSaveInstanceState(b);
-    b.putString("selection", selection);
-    b.putBoolean("open", open);
+    b.putString("title", title);
+    b.putInt("selected", selectedLabel);
+    b.putBoolean("watchTrack", watchTrack);
+    if (!track && !stops.isEmpty())
+    {
+      Forecast.Point p = stops.get(0).point();
+      b.putDoubleArray("point", new double[] {p.lat(), p.lon()});
+    }
     b.putLong("departure", departure);
     b.putInt("minutes", minutes);
   }
@@ -303,17 +330,33 @@ public final class WeatherFragment extends Fragment
     markers.clear();
     stops.clear();
     data.clear();
-    place = null;
     root = null;
     super.onDestroyView();
   }
 
   private List<Forecast.Stop> displayed()
   {
-    List<Forecast.Stop> result = new ArrayList<>(stops);
-    if (cursor != null)
-      result.add(cursor);
+    // Arrival-time forecasts can differ even at identical coordinates.
+    if (!roundTrip || minutes > 0)
+      return stops;
+    List<Forecast.Stop> result = new ArrayList<>();
+    for (Forecast.Stop stop : stops)
+    {
+      if (stop.label() == R.string.weather_start)
+        result.add(new Forecast.Stop(R.string.weather_round_trip, stop.point(), stop.distance()));
+      else if (stop.label() != R.string.weather_finish)
+        result.add(stop);
+    }
     return result;
+  }
+
+  private Forecast.Stop selectedStop()
+  {
+    List<Forecast.Stop> choices = displayed();
+    for (Forecast.Stop stop : choices)
+      if (stop.label() == selectedLabel)
+        return stop;
+    return choices.get(0);
   }
 
   private Map<String, Forecast> read(List<Forecast.Point> points)
@@ -331,30 +374,33 @@ public final class WeatherFragment extends Fragment
 
   private void load(boolean explicit)
   {
-    if (!open || stops.isEmpty() || root == null)
+    if (stops.isEmpty() || root == null)
       return;
     cancelLoad();
-    handler.postDelayed(loadAfterDrag, WeatherStore.FRESH);
+    handler.postDelayed(reload, WeatherStore.FRESH);
     final int request = generation;
-    if (track != null && departure == 0)
-      departure = Instant.now().getEpochSecond();
+
     loading = true;
     unavailable = false;
-    List<Forecast.Point> primary = new ArrayList<>(offlinePoints);
+    Forecast.Point selected = selectedStop().point();
+    List<Forecast.Point> primary = watchTrack ? new ArrayList<>(offlinePoints) : List.of(selected);
     List<Forecast.Point> points = new ArrayList<>(primary);
-    if (cursor != null)
-      points.add(cursor.point());
+    if (!points.contains(selected))
+      points.add(selected);
+    List<Forecast.Point> diskPoints = new ArrayList<>(offlinePoints);
+    if (!diskPoints.contains(selected))
+      diskPoints.add(selected);
     Context app = requireContext().getApplicationContext();
     render();
     task = io.submit(() -> {
-      Map<String, Forecast> cached = read(points);
+      Map<String, Forecast> cached = read(diskPoints);
       handler.post(() -> {
         if (generation != request || root == null)
           return;
         data.clear();
         data.putAll(cached);
         boolean fresh = points.stream().allMatch(p -> WeatherStore.isFresh(data.get(p.key())));
-        if (explicit && fresh)
+        if (explicit && fresh && !watchTrack)
           WeatherRefreshWorker.schedule(app, primary, System.currentTimeMillis() + WeatherRefreshWorker.WATCH,
                                         WeatherStore.FRESH);
         if (fresh)
@@ -372,7 +418,7 @@ public final class WeatherFragment extends Fragment
           policyPending = false;
           if (!policy.canUseNetwork())
           {
-            if (explicit)
+            if (explicit && !watchTrack)
               WeatherRefreshWorker.schedule(app, primary, System.currentTimeMillis() + WeatherRefreshWorker.WATCH, 0);
             loading = false;
             unavailable = true;
@@ -389,7 +435,7 @@ public final class WeatherFragment extends Fragment
             {
               failed = true;
             }
-            Map<String, Forecast> loaded = read(points);
+            Map<String, Forecast> loaded = read(diskPoints);
             final boolean error = failed;
             handler.post(() -> {
               if (generation != request || root == null)
@@ -399,7 +445,7 @@ public final class WeatherFragment extends Fragment
               loading = false;
               unavailable = error;
               render();
-              if (explicit)
+              if (explicit && !watchTrack)
                 WeatherRefreshWorker.schedule(app, primary, System.currentTimeMillis() + WeatherRefreshWorker.WATCH,
                                               error ? 0 : WeatherStore.FRESH);
             });
@@ -417,119 +463,161 @@ public final class WeatherFragment extends Fragment
   {
     if (root == null)
       return;
-    toggle.setText(getString(track == null ? R.string.weather_here : R.string.weather_track) + (open ? "  ▴" : "  ▾"));
     panel.removeAllViews();
-    markers.clear();
-    panel.setVisibility(open ? View.VISIBLE : View.GONE);
-    if (!open || stops.isEmpty())
+    String context = getString(track       ? R.string.weather_track
+                               : mapCenter ? R.string.weather_map_center
+                                           : R.string.weather_here);
+    if (stops.isEmpty())
+    {
+      heading.setText(context);
+      panel.addView(text(getString(R.string.weather_unknown), 15, false));
       return;
+    }
+    Forecast.Stop stop = selectedStop();
+    String location = title;
+    if (location == null || location.trim().isEmpty())
+      location = String.format(Locale.getDefault(), "%.4f°, %.4f°", stop.point().lat(), stop.point().lon());
+    heading.setText(context + " · " + location);
+    if (track)
+      addStopPicker(stop);
     ZoneId zone = zone();
     long now = Instant.now().getEpochSecond();
     Forecast start = data.get(stops.get(0).point().key());
-    if (track == null && start != null && departure != 0 && !start.localDate(departure).isAfter(start.localDate(now)))
+    if (!track && start != null && departure != 0 && !start.localDate(departure).isAfter(start.localDate(now)))
       departure = 0;
     long viewTime = departure == 0 ? now : departure;
-    if (start != null)
-      addDayPicker(panel, start, viewTime, track != null, day -> {
-        departure = track == null && day.equals(start.localDate(now)) ? 0 : onDate(viewTime, day, start.zone);
+    if (loading && data.get(stop.point().key()) == null)
+      panel.addView(text(getString(R.string.weather_loading), 14, false));
+    if (unavailable)
+    {
+      panel.addView(
+          text(getString(data.containsKey(stop.point().key()) ? R.string.weather_cached : R.string.weather_no_cache),
+               14, false));
+      panel.addView(button(getString(R.string.downloader_retry), () -> load(true)));
+    }
+    Forecast shown = renderStop(stop, viewTime);
+    Forecast calendar = start == null ? shown : start;
+    if (calendar != null)
+      addDayPicker(panel, calendar, viewTime, track, day -> {
+        departure = !track && day.equals(calendar.localDate(now)) ? 0 : onDate(viewTime, day, calendar.zone);
         render();
       });
-    if (track != null)
+    if (track)
     {
       panel.addView(
           button(getString(minutes == 0 ? R.string.weather_time : R.string.weather_depart, stamp(departure, zone)),
                  this::pickDate));
-      if (!track.isRelationTrack())
+      if (!relation)
         panel.addView(button(
             minutes == 0 ? getString(R.string.weather_same) : getString(R.string.weather_duration, durationText()),
             this::pickDuration));
-    }
-    if (track != null && (!loading || !data.isEmpty()))
-    {
+      panel.addView(button(getString(R.string.weather_cache_track), () -> {
+        watchTrack = true;
+        // Queue the trip before starting I/O so dismissing the sheet cannot cancel the offline request.
+        WeatherRefreshWorker.schedule(requireContext().getApplicationContext(), offlinePoints,
+                                      System.currentTimeMillis() + WeatherRefreshWorker.WATCH,
+                                      TimeUnit.MINUTES.toMillis(1));
+        load(true);
+      }));
       long total = offlinePoints.stream().map(Forecast.Point::key).distinct().count();
-      long saved = offlinePoints.stream().map(Forecast.Point::key).distinct().filter(data::containsKey).count();
+      long saved = offlinePoints.stream()
+                       .map(Forecast.Point::key)
+                       .distinct()
+                       .map(data::get)
+                       .filter(f -> f != null && f.indexAt(now) >= 0)
+                       .count();
       panel.addView(text(getString(R.string.weather_offline_points, saved, total), 14, false));
     }
-    if (loading)
-      panel.addView(text(getString(R.string.weather_loading), 14, false));
-    if (unavailable)
+    if (shown != null)
     {
-      panel.addView(text(getString(data.isEmpty() ? R.string.weather_no_cache : R.string.weather_cached), 14, false));
-      panel.addView(button(getString(R.string.downloader_retry), () -> load(true)));
+      Forecast.Day day = shown.dayAt(track ? Forecast.arrival(departure, minutes, stop.distance(), length) : viewTime);
+      if (day != null)
+        addHourly(panel, shown, day);
     }
-    List<ForecastMarkers.Marker> pins = new ArrayList<>();
+    addSource();
+  }
+
+  private void addStopPicker(Forecast.Stop selected)
+  {
+    HorizontalScrollView scroll = new HorizontalScrollView(requireContext());
+    RadioGroup group = new RadioGroup(requireContext());
+    group.setOrientation(LinearLayout.HORIZONTAL);
     for (Forecast.Stop stop : displayed())
     {
-      long time = track == null ? viewTime : Forecast.arrival(departure, minutes, stop.distance(), length);
-      Forecast forecast = data.get(stop.point().key());
-      String name = getString(stop.label());
-      String reference = "";
-      if (forecast == null && stop == cursor)
-      {
-        // Never substitute a distant valley for a summit just because its forecast is cached.
-        float nearest = 3000.0f;
-        float[] meters = new float[1];
-        for (Forecast.Point candidate : offlinePoints)
-        {
-          Forecast f = data.get(candidate.key());
-          if (f == null || f.indexAt(time) < 0
-              || Double.isFinite(stop.point().altitude())
-                     && (!Double.isFinite(candidate.altitude())
-                         || Math.abs(candidate.altitude() - stop.point().altitude()) > 120))
-            continue;
-          Location.distanceBetween(candidate.lat(), candidate.lon(), stop.point().lat(), stop.point().lon(), meters);
-          if (meters[0] < nearest)
-          {
-            nearest = meters[0];
-            forecast = f;
-          }
-        }
-        if (forecast != null)
-          reference = getString(R.string.weather_nearby, number(nearest / 1000.0));
-      }
-      if (forecast == null)
-      {
-        if (!loading && track != null)
-          panel.addView(text(name + " · " + getString(R.string.weather_unknown), 15, false));
-        continue;
-      }
-      int i = forecast.indexAt(time);
-      String when = stamp(time, forecast.zone);
-      if (track != null && minutes > 0)
-        when = getString(R.string.weather_eta, when);
-      panel.addView(text((track == null ? "" : name + " · ") + when, 16, true));
-      if (!reference.isEmpty())
-        panel.addView(text(reference, 14, false));
-      Forecast.Day day = forecast.dayAt(time);
-      if (track == null && day != null)
-        panel.addView(text(daySummary(day), 15, false));
-      if (i < 0)
-      {
-        panel.addView(text(getString(R.string.weather_outside), 14, false));
-        if (track == null && day != null)
-        {
-          panel.addView(text(daylight(forecast, time), 14, false));
-          addHourly(panel, forecast, day);
-        }
-        continue;
-      }
-      Forecast.Hour hour = forecast.hours[i];
-      Forecast shown = forecast;
-      String note = reference;
-      Runnable details = () -> showDetails(stop, shown, time, note);
-      View line = hourLine(hour);
-      if (track != null)
-        line.setOnClickListener(v -> details.run());
-      panel.addView(line);
-      panel.addView(text(daylight(forecast, time), 14, false));
-      panel.addView(
-          text(getString(R.string.weather_updated, stamp(forecast.fetched / 1000, forecast.zone)), 12, false));
-      if (track == null && day != null)
-        addHourly(panel, forecast, day);
-      pins.add(new ForecastMarkers.Marker(stop.point(), new WeatherSymbol(hour, ink, surface),
-                                          name + " · " + summary(hour), details));
+      RadioButton b = new RadioButton(requireContext());
+      b.setText(stop.label());
+      b.setChecked(stop.equals(selected));
+      b.setOnClickListener(v -> {
+        selectedLabel = stop.label();
+        centerOn(stop);
+        BottomSheetBehavior.from(root.findViewById(R.id.weather_sheet)).setState(BottomSheetBehavior.STATE_COLLAPSED);
+        load(true);
+      });
+      group.addView(b);
     }
-    markers.show(pins, surface);
+    scroll.addView(group);
+    panel.addView(scroll);
+    scroll.post(() -> {
+      View checked = group.findViewById(group.getCheckedRadioButtonId());
+      if (checked != null)
+        scroll.scrollTo(checked.getLeft() - (scroll.getWidth() - checked.getWidth()) / 2, 0);
+    });
+  }
+
+  private Forecast renderStop(Forecast.Stop stop, long viewTime)
+  {
+    long time = !track ? viewTime : Forecast.arrival(departure, minutes, stop.distance(), length);
+    Forecast forecast = data.get(stop.point().key());
+    String name = getString(stop.label());
+    String reference = "";
+    if (forecast == null && stop.label() == R.string.weather_cursor)
+    {
+      // Never substitute a distant valley for a summit just because its forecast is cached.
+      float nearest = 3000.0f;
+      float[] meters = new float[1];
+      for (Forecast.Point candidate : offlinePoints)
+      {
+        Forecast f = data.get(candidate.key());
+        if (f == null || f.indexAt(time) < 0
+            || Double.isFinite(stop.point().altitude())
+                   && (!Double.isFinite(candidate.altitude())
+                       || Math.abs(candidate.altitude() - stop.point().altitude()) > 120))
+          continue;
+        Location.distanceBetween(candidate.lat(), candidate.lon(), stop.point().lat(), stop.point().lon(), meters);
+        if (meters[0] < nearest)
+        {
+          nearest = meters[0];
+          forecast = f;
+        }
+      }
+      if (forecast != null)
+        reference = getString(R.string.weather_nearby, number(nearest / 1000.0));
+    }
+    int index = forecast == null ? -1 : forecast.indexAt(time);
+    Forecast.Hour hour = index < 0 ? null : forecast.hours[index];
+    markers.show(stop.point(),
+                 new WeatherSymbol(hour == null ? -1 : hour.code(), hour == null || hour.daylight(), ink, surface),
+                 name, surface);
+    if (forecast == null)
+      return null;
+    if (!reference.isEmpty())
+      panel.addView(text(reference, 14, false));
+    if (hour == null)
+      panel.addView(text(getString(R.string.weather_outside), 14, false));
+    else
+      panel.addView(hourLine(hour));
+    panel.addView(text(daylight(forecast, time), 14, false));
+    panel.addView(text(getString(R.string.weather_updated, stamp(forecast.fetched / 1000, forecast.zone)), 12, false));
+    String when = stamp(time, forecast.zone);
+    panel.addView(text(track && minutes > 0 ? getString(R.string.weather_eta, when) : when, 15, true));
+    Forecast.Day day = forecast.dayAt(time);
+    if (day != null)
+      panel.addView(text(daySummary(day), 15, false));
+    return forecast;
+  }
+
+  private void addSource()
+  {
     TextView source = text("", 13, false);
     SpannableString link = new SpannableString(getString(R.string.weather_source));
     link.setSpan(new URLSpan("https://open-meteo.com/"), 0, link.length(), 0);
@@ -542,40 +630,6 @@ public final class WeatherFragment extends Fragment
   {
     Forecast start = stops.isEmpty() ? null : data.get(stops.get(0).point().key());
     return start == null ? ZoneId.systemDefault() : start.zone;
-  }
-
-  private void showDetails(Forecast.Stop stop, Forecast f, long time, String reference)
-  {
-    LinearLayout box = column();
-    box.setPadding(dp(16), dp(8), dp(16), dp(8));
-    fillDetails(box, f, time, time, reference);
-    ScrollView scroll = new ScrollView(requireContext());
-    scroll.addView(box);
-    new AlertDialog.Builder(requireContext())
-        .setTitle(stop.label())
-        .setView(scroll)
-        .setPositiveButton(android.R.string.ok, null)
-        .show();
-  }
-
-  private void fillDetails(LinearLayout box, Forecast f, long arrival, long time, String reference)
-  {
-    box.removeAllViews();
-    addDayPicker(box, f, time, false, day -> fillDetails(box, f, arrival, onDate(time, day, f.zone), reference));
-    boolean atArrival = track != null && minutes > 0 && time == arrival;
-    box.addView(
-        text(getString(atArrival ? R.string.weather_eta : R.string.weather_time, stamp(time, f.zone)), 15, true));
-    if (!reference.isEmpty())
-      box.addView(text(reference, 14, false));
-    Forecast.Day day = f.dayAt(time);
-    if (day == null)
-      return;
-    box.addView(text(daySummary(day), 15, false));
-    int index = f.indexAt(time);
-    if (index >= 0)
-      box.addView(hourLine(f.hours[index]));
-    box.addView(text(daylight(f, time), 14, false));
-    addHourly(box, f, day);
   }
 
   private static long onDate(long time, LocalDate day, ZoneId zone)

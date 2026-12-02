@@ -328,4 +328,13 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     tools:layout="@layout/placepage_track_fragment" />
+  <Button
+    android:id="@+id/place_page_weather"
+    style="?android:attr/borderlessButtonStyle"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingEnd="@dimen/margin_base"
+    android:gravity="center_vertical|start"
+    android:textAllCaps="false" />
 </LinearLayout>

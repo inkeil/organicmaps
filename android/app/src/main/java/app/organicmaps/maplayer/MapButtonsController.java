@@ -127,6 +127,8 @@ public class MapButtonsController extends Fragment
       mToggleMapLayerButton.setOnClickListener(
           view -> mMapButtonClickListener.onMapButtonClick(MapButtons.toggleMapLayer));
       mToggleMapLayerButton.setVisibility(View.VISIBLE);
+      mFrame.findViewById(R.id.weather_button)
+          .setOnClickListener(view -> mMapButtonClickListener.onMapButtonClick(MapButtons.weather));
     }
     mMapButtonsViewModel.setTopButtonsMarginTop(-1);
     mTrackRecordingStatusButton = mFrame.findViewById(R.id.track_recording_status);
@@ -196,7 +198,7 @@ public class MapButtonsController extends Fragment
     case zoom: UiUtils.showIf(show && Config.showZoomButtons(), buttonView); break;
     case toggleMapLayer:
       if (mToggleMapLayerButton != null)
-        UiUtils.showIf(show && !isInNavigationMode(), mToggleMapLayerButton);
+        UiUtils.showIf(show && !isInNavigationMode(), mToggleMapLayerButton, mFrame.findViewById(R.id.weather_button));
       break;
     case myPosition:
       if (mNavMyPosition != null)
@@ -517,6 +519,7 @@ public class MapButtonsController extends Fragment
   {
     myPosition,
     toggleMapLayer,
+    weather,
     zoomIn,
     zoomOut,
     zoom,

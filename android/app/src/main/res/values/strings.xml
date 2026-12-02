@@ -1008,4 +1008,8 @@
     <string name="weather_storm">Thunderstorm</string>
     <string name="weather_unknown">Unavailable</string>
     <string name="weather_nearby">Nearby cached forecast · %s km away</string>
+    <string name="weather_map_center">Weather at map center</string>
+    <string name="weather_view_here">Show weather at new map center</string>
+    <string name="weather_round_trip">Start / finish</string>
+    <string name="weather_cache_track">Cache forecasts along track</string>
 </resources>

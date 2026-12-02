@@ -1007,4 +1007,8 @@
     <string name="weather_storm">雷暴</string>
     <string name="weather_unknown">暫無資料</string>
     <string name="weather_nearby">附近的快取預報 · 相距 %s 公里</string>
+    <string name="weather_map_center">地圖中心天氣</string>
+    <string name="weather_view_here">查看新地圖中心的天氣</string>
+    <string name="weather_round_trip">起終點</string>
+    <string name="weather_cache_track">快取沿途預報</string>
 </resources>

@@ -1007,4 +1007,8 @@
     <string name="weather_storm">雷暴</string>
     <string name="weather_unknown">暂无数据</string>
     <string name="weather_nearby">附近的缓存预报 · 相距 %s 公里</string>
+    <string name="weather_map_center">地图中心天气</string>
+    <string name="weather_view_here">查看新地图中心的天气</string>
+    <string name="weather_round_trip">起终点</string>
+    <string name="weather_cache_track">缓存沿途预报</string>
 </resources>

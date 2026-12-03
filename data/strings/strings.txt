@@ -47818,3 +47818,75 @@ tags = android-app
 en = Enter an HTTPS address and a valid gateway token.
 zh-Hans = 请输入 HTTPS 地址和有效的网关令牌。
 zh-Hant = 請輸入 HTTPS 位址及有效的閘道權杖。
+
+[pack_open]
+tags = android-app
+en = Track offline data
+zh-Hans = 轨迹离线资料
+zh-Hant = 軌跡離線資料
+
+[pack_prepare]
+tags = android-app
+en = Prepare offline data
+zh-Hans = 准备离线资料
+zh-Hant = 準備離線資料
+
+[pack_title]
+tags = android-app
+en = Offline data · %s
+zh-Hans = 离线资料 · %s
+zh-Hant = 離線資料 · %s
+
+[pack_checking]
+tags = android-app
+en = Checking downloaded maps and forecasts…
+zh-Hans = 正在检查手机里的地图和预报…
+zh-Hant = 正在檢查手機裡的地圖和預報…
+
+[pack_maps]
+tags = android-app
+en = Maps and available terrain · %1$d of %2$d regions ready · %3$s remaining
+zh-Hans = 地图与可用地形 · %1$d/%2$d 个区域已就绪 · 剩余 %3$s
+zh-Hant = 地圖與可用地形 · %1$d/%2$d 個區域已就緒 · 剩餘 %3$s
+
+[pack_no_map]
+tags = android-app
+en = No downloadable map region found for this track.
+zh-Hans = 沿这条轨迹未找到可下载的地图区域。
+zh-Hant = 沿這條軌跡未找到可下載的地圖區域。
+
+[pack_weather]
+tags = android-app
+en = Along-track weather · %1$d of %2$d points available offline, %3$d recently refreshed
+zh-Hans = 沿途天气 · %1$d/%2$d 个点可离线查看，其中 %3$d 个已在最近两小时更新
+zh-Hant = 沿途天氣 · %1$d/%2$d 個點可離線查看，其中 %3$d 個已在最近兩小時更新
+
+[pack_ready]
+tags = android-app
+en = Offline maps and forecasts are ready.
+zh-Hans = 沿途地图和预报已准备好，可离线使用。
+zh-Hant = 沿途地圖和預報已準備好，可離線使用。
+
+[pack_pending]
+tags = android-app
+en = Preparation requested. Pending downloads need a permitted network.
+zh-Hans = 已提交准备任务，待下载的资料需要可用且符合设置的网络。
+zh-Hant = 已提交準備工作，待下載的資料需要可用且符合設定的網路。
+
+[pack_failed]
+tags = android-app
+en = Download failed for %d map regions. Tap Prepare to retry.
+zh-Hans = 有 %d 个地图区域下载失败，点「准备离线资料」可重试。
+zh-Hant = 有 %d 個地圖區域下載失敗，點「準備離線資料」可重試。
+
+[pack_chat_started]
+tags = android-app
+en = Opening offline preparation for this track. Its panel shows the actual map and forecast status.
+zh-Hans = 正在为这条轨迹准备离线资料。面板会显示已下载的地图和已缓存的预报点。
+zh-Hant = 正在為這條軌跡準備離線資料。面板會顯示已下載的地圖和已快取的預報點。
+
+[pack_relation]
+tags = android-app
+en = This includes the sections of the public route currently loaded on the map.
+zh-Hans = 当前为公开路线，准备范围按地图中已载入的路段计算。
+zh-Hant = 目前為公開路線，準備範圍依地圖中已載入的路段計算。

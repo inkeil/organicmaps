@@ -1033,4 +1033,21 @@
     <string name="agent_loading">Saved places are loading. Try again in a moment.</string>
     <string name="agent_import_named">Import %s</string>
     <string name="agent_attach">Choose GPX attachment</string>
+    <string name="agent_back_map">Map</string>
+    <string name="agent_local_tools">Offline tools</string>
+    <string name="agent_connection">Connection</string>
+    <string name="agent_chat_hint">Ask about the map or a track</string>
+    <string name="agent_send">Send</string>
+    <string name="agent_you">You</string>
+    <string name="agent_attached">GPX attached · Replace</string>
+    <string name="agent_setup_needed">Connect to your map assistant to start chatting.</string>
+    <string name="agent_contacting">Waiting for the map assistant…</string>
+    <string name="agent_model_failed">The assistant could not finish this turn.</string>
+    <string name="agent_disconnected">Connection interrupted. Retry to resume this request.</string>
+    <string name="agent_unauthorized">Access denied. Check the connection token.</string>
+    <string name="agent_retry">Retry</string>
+    <string name="agent_endpoint">HTTPS service address</string>
+    <string name="agent_token">Gateway access token</string>
+    <string name="agent_keep_token">Leave empty to keep the current token</string>
+    <string name="agent_invalid_connection">Enter an HTTPS address and a valid gateway token.</string>
 </resources>

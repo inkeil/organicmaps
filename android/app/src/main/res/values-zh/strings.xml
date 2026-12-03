@@ -1032,4 +1032,21 @@
     <string name="agent_loading">收藏正在加载，请稍后重试。</string>
     <string name="agent_import_named">导入 %s</string>
     <string name="agent_attach">选择 GPX 附件</string>
+    <string name="agent_back_map">地图</string>
+    <string name="agent_local_tools">离线工具</string>
+    <string name="agent_connection">连接设置</string>
+    <string name="agent_chat_hint">询问地图、轨迹或天气</string>
+    <string name="agent_send">发送</string>
+    <string name="agent_you">你</string>
+    <string name="agent_attached">已选 GPX · 更换</string>
+    <string name="agent_setup_needed">请先设置地图助手服务连接。</string>
+    <string name="agent_contacting">正在等待地图助手…</string>
+    <string name="agent_model_failed">助手未能完成本轮对话。</string>
+    <string name="agent_disconnected">连接中断，点重试可继续本次请求。</string>
+    <string name="agent_unauthorized">认证失败，请检查服务访问令牌。</string>
+    <string name="agent_retry">重试</string>
+    <string name="agent_endpoint">HTTPS 服务地址</string>
+    <string name="agent_token">网关访问令牌</string>
+    <string name="agent_keep_token">留空以保留当前令牌</string>
+    <string name="agent_invalid_connection">请输入 HTTPS 地址和有效的网关令牌。</string>
 </resources>

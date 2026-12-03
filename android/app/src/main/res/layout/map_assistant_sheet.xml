@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="wrap_content" android:fillViewport="true">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="16dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:textAppearance="?attr/textAppearanceTitleLarge" android:text="@string/agent_title" />
+    <TextView android:id="@+id/agent_context" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:paddingTop="8dp" android:textAppearance="?attr/textAppearanceBodyMedium" />
+    <Button android:id="@+id/agent_import" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:textAllCaps="false" android:text="@string/agent_attach" />
+    <Button android:id="@+id/agent_import_attached" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:text="@string/agent_import" android:textAllCaps="false" android:visibility="gone" />
+    <RadioGroup android:id="@+id/agent_kind" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:orientation="horizontal" android:checkedButton="@+id/agent_water">
+      <RadioButton android:id="@id/agent_water" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:text="@string/agent_water" />
+      <RadioButton android:id="@+id/agent_hazard" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:text="@string/agent_hazard" />
+    </RadioGroup>
+    <EditText android:id="@+id/agent_distance" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:singleLine="true" android:inputType="numberDecimal" android:hint="@string/agent_distance" />
+    <EditText android:id="@+id/agent_note" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:inputType="textCapSentences|textMultiLine" android:maxLines="3" android:maxLength="2000"
+      android:hint="@string/agent_note" />
+    <Button android:id="@+id/agent_add" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:textAllCaps="false" android:text="@string/agent_add" />
+    <TextView android:id="@+id/agent_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:accessibilityLiveRegion="polite" />
+    <Button android:id="@+id/agent_show" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:textAllCaps="false" android:text="@string/search_show_on_map" android:visibility="gone" />
+  </LinearLayout>
+</androidx.core.widget.NestedScrollView>

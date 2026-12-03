@@ -33,6 +33,16 @@
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:orientation="vertical">
+      <Button
+        android:id="@+id/search_map_assistant"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="start|center_vertical"
+        android:paddingStart="@dimen/margin_base"
+        android:paddingEnd="@dimen/margin_base"
+        android:text="@string/agent_title"
+        android:textAllCaps="false" />
       <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabs"
         style="@style/MwmWidget.TabLayout"

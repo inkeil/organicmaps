@@ -1540,6 +1540,95 @@ kml::TrackId AddTrack(BookmarkManager & bmManager, kml::MarkGroupId groupId)
   return trackId;
 }
 
+UNIT_CLASS_TEST(Runner, MapTools_WaypointScopeAndRetry)
+{
+  BookmarkManager bm(BM_CALLBACKS);
+  bm.EnableTestMode(true);
+  auto const group = bm.CreateBookmarkCategory("Hike", false);
+  auto const track = AddTrack(bm, group);
+  auto const removed = AddBookmark(bm, group, 1.0);
+  bm.GetEditSession().DeleteBookmark(removed);
+  auto const * line = bm.GetTrack(track);
+  auto const mid = line->GetLengthMeters() / 2;
+  auto add = [&](std::string const & sig, double distance)
+  {
+    kml::BookmarkData data;
+    kml::SetDefaultStr(data.m_name, "Spring");
+    data.m_icon = kml::BookmarkIcon::Water;
+    return bm.AddWaypointOnce("request", sig, track, distance, {}, std::move(data));
+  };
+  using Status = BookmarkManager::WaypointStatus;
+  TEST(add("bad", mid * 2 + 1).first == Status::OutsideTrack, ());
+  auto const [status, id] = add("original", mid);
+  TEST(status == Status::Ok, ());
+  TEST_NOT_EQUAL(id, removed, ());
+  TEST_EQUAL(bm.GetBookmark(id)->GetPivot(), line->GetPoint(mid), ());
+  TEST_EQUAL(bm.GetBookmark(id)->GetGroupId(), group, ());
+  TEST_EQUAL(add("original", mid).second, id, ());
+  TEST(add("changed", mid / 2).first == Status::ConflictingRequest, ());
+  TEST_EQUAL(bm.GetUserMarkIds(group).size(), 1, ());
+}
+
+UNIT_CLASS_TEST(AreasTestFixture, MapTools_ImportGpxRetriesAndRestart)
+{
+  std::string const xml = R"(<gpx version="1.1" creator="test"><trk><name>Ridge</name><trkseg>
+    <trkpt lat="40" lon="116"/><trkpt lat="40.1" lon="116.1"/></trkseg></trk>
+    <rte><name>Return</name><rtept lat="40.1" lon="116.1"/><rtept lat="40" lon="116"/></rte></gpx>)";
+  auto const path = base::JoinPath(GetPlatform().SettingsDir(), "agent-track.gpx");
+  {
+    FileWriter out(path);
+    out.Write(xml.data(), xml.size());
+  }
+  auto const emptyPath = base::JoinPath(GetPlatform().SettingsDir(), "agent-waypoints.gpx");
+  std::string const waypoints = R"(<gpx version="1.1"><wpt lat="40" lon="116"><name>Spring</name></wpt></gpx>)";
+  {
+    FileWriter out(emptyPath);
+    out.Write(waypoints.data(), waypoints.size());
+  }
+  SCOPE_GUARD(cleanupEmpty, [&] { base::DeleteFileX(emptyPath); });
+  SCOPE_GUARD(cleanup, [&] { base::DeleteFileX(path); });
+  for (int launch = 0; launch < 2; ++launch)
+  {
+    BookmarkManager bm(BM_CALLBACKS);
+    bm.EnableTestMode(true);
+    int success = 0;
+    int errors = 0;
+    bool finished = false;
+    BookmarkManager::AsyncLoadingCallbacks cb;
+    cb.m_onFileError = [&](std::string const & source, bool)
+    {
+      TEST_EQUAL(source, emptyPath, ());
+      ++errors;
+    };
+    cb.m_onFileSuccess = [&](std::string const & source, bool)
+    {
+      TEST_EQUAL(source, path, ());
+      ++success;
+    };
+    cb.m_onFinished = [&] { finished = true; };
+    bm.SetAsyncLoadingCallbacks(std::move(cb));
+    bm.LoadBookmarks();
+    while (!finished)
+      RunNextGuiTask();
+    finished = false;
+    bm.LoadBookmark(path, false, "same-content");
+    bm.LoadBookmark(emptyPath, false, "waypoints-only");
+    bm.LoadBookmark(path, false, "same-content");
+    while (!finished)
+      RunNextGuiTask();
+    TEST_EQUAL(success, 2, ());
+    TEST_EQUAL(errors, 1, ());
+    TEST_EQUAL(bm.FindImportedGpx("waypoints-only"), kml::kInvalidMarkGroupId, ());
+    auto const group = bm.FindImportedGpx("same-content");
+    TEST_NOT_EQUAL(group, kml::kInvalidMarkGroupId, ());
+    size_t tracks = 0;
+    for (auto id : bm.GetUnsortedBmGroupsIdList())
+      tracks += bm.GetTrackIds(id).size();
+    TEST_EQUAL(tracks, 2, ());
+    TEST_EQUAL(bm.GetTrackIds(group).size(), 2, ());
+  }
+}
+
 UNIT_CLASS_TEST(Runner, Bookmarks_CreationAnimationOnIncrementalUpdates)
 {
   BookmarkManager manager(BM_CALLBACKS);

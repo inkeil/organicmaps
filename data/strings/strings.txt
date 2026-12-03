@@ -47391,3 +47391,129 @@ tags = android-app
 en = Cache forecasts along track
 zh-Hans = 缓存沿途预报
 zh-Hant = 快取沿途預報
+
+[agent_title]
+tags = android-app
+en = Map assistant
+zh-Hans = 地图助手
+zh-Hant = 地圖助手
+
+[agent_ask_track]
+tags = android-app
+en = Ask about this track
+zh-Hans = 问这条轨迹
+zh-Hant = 詢問這條軌跡
+
+[agent_map_center]
+tags = android-app
+en = Map center
+zh-Hans = 地图中心
+zh-Hant = 地圖中心
+
+[agent_track_summary]
+tags = android-app
+en = %1$s · %2$.2f km
+zh-Hans = %1$s · %2$.2f 公里
+zh-Hant = %1$s · %2$.2f 公里
+
+[agent_import]
+tags = android-app
+en = Import GPX track
+zh-Hans = 导入 GPX 轨迹
+zh-Hant = 匯入 GPX 軌跡
+
+[agent_water]
+tags = android-app
+en = Water source
+zh-Hans = 水源
+zh-Hant = 水源
+
+[agent_hazard]
+tags = android-app
+en = Hazard
+zh-Hans = 危险点
+zh-Hant = 危險點
+
+[agent_note]
+tags = android-app
+en = Note (optional)
+zh-Hans = 备注（选填）
+zh-Hant = 備註（選填）
+
+[agent_distance]
+tags = android-app
+en = Distance from start in km (leave blank for selected point)
+zh-Hans = 距轨迹起点多少公里（留空使用选中点）
+zh-Hant = 距軌跡起點幾公里（留空使用選取點）
+
+[agent_add]
+tags = android-app
+en = Save marker
+zh-Hans = 保存标记
+zh-Hant = 儲存標記
+
+[agent_saved]
+tags = android-app
+en = Marker saved
+zh-Hans = 标记已保存
+zh-Hant = 標記已儲存
+
+[agent_imported]
+tags = android-app
+en = Track ready on the map
+zh-Hans = 轨迹已可在地图上查看
+zh-Hant = 軌跡已可在地圖上查看
+
+[agent_importing]
+tags = android-app
+en = Importing GPX…
+zh-Hans = 正在导入 GPX…
+zh-Hant = 正在匯入 GPX…
+
+[agent_outside]
+tags = android-app
+en = Enter a distance between the start and end of the track.
+zh-Hans = 请输入起点到终点范围内的里程。
+zh-Hant = 請輸入起點到終點範圍內的里程。
+
+[agent_reselect]
+tags = android-app
+en = Select the track again on the map.
+zh-Hans = 请在地图上重新选择轨迹。
+zh-Hant = 請在地圖上重新選取軌跡。
+
+[agent_invalid_gpx]
+tags = android-app
+en = Choose a readable GPX file containing a track or route.
+zh-Hans = 请选择可读取且包含轨迹或路线的 GPX 文件。
+zh-Hant = 請選擇可讀取且包含軌跡或路線的 GPX 檔案。
+
+[agent_failed]
+tags = android-app
+en = The map operation could not be completed.
+zh-Hans = 未能完成地图操作。
+zh-Hant = 未能完成地圖操作。
+
+[agent_missing]
+tags = android-app
+en = This item is no longer on the map.
+zh-Hans = 此项目已从地图移除。
+zh-Hant = 此項目已從地圖移除。
+
+[agent_loading]
+tags = android-app
+en = Saved places are loading. Try again in a moment.
+zh-Hans = 收藏正在加载，请稍后重试。
+zh-Hant = 收藏載入中，請稍後重試。
+
+[agent_import_named]
+tags = android-app
+en = Import %s
+zh-Hans = 导入 %s
+zh-Hant = 匯入 %s
+
+[agent_attach]
+tags = android-app
+en = Choose GPX attachment
+zh-Hans = 选择 GPX 附件
+zh-Hant = 選擇 GPX 附件

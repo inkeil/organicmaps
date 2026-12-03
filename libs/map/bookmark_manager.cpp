@@ -2118,18 +2118,102 @@ void BookmarkManager::LoadBookmarks()
   LoadState();
 }
 
-void BookmarkManager::LoadBookmark(std::string const & filePath, bool isTemporaryFile)
+namespace
+{
+char constexpr kRequest[] = "om:waypointRequest";
+char constexpr kSignature[] = "om:waypointSignature";
+char constexpr kGpxImportDigest[] = "om:gpxImportSha256";
+}  // namespace
+
+Bookmark const * BookmarkManager::FindWaypointRequest(std::string const & requestId) const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  for (auto const & [id, bookmark] : m_bookmarks)
+  {
+    auto const & props = bookmark->GetData().m_properties;
+    auto const it = props.find(kRequest);
+    if (it != props.end() && it->second == requestId)
+      return bookmark.get();
+  }
+  return nullptr;
+}
+
+std::pair<BookmarkManager::WaypointStatus, kml::MarkId> BookmarkManager::AddWaypointOnce(
+    std::string const & requestId, std::string const & signature, kml::TrackId trackId, std::optional<double> distance,
+    ms::LatLon const & anchor, kml::BookmarkData data)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  using enum WaypointStatus;
+  if (IsAsyncLoadingInProgress())
+    return {Loading, kml::kInvalidMarkId};
+  // Store the receipt on the bookmark so retries still find it after a rename, move or reload.
+  if (auto const * existing = FindWaypointRequest(requestId))
+  {
+    auto const & props = existing->GetData().m_properties;
+    auto const sig = props.find(kSignature);
+    if (sig == props.end() || sig->second != signature)
+      return {ConflictingRequest, kml::kInvalidMarkId};
+    return {Ok, existing->GetId()};
+  }
+
+  Track const * track = nullptr;
+  if (trackId != kml::kInvalidTrackId)
+  {
+    track = GetTrack(trackId);
+    if (!track || !HasBmCategory(track->GetGroupId()))
+      return {TrackUnavailable, kml::kInvalidMarkId};
+  }
+  if (distance)
+  {
+    if (!track)
+      return {TrackUnavailable, kml::kInvalidMarkId};
+    if (!std::isfinite(*distance) || *distance < 0 || *distance > track->GetLengthMeters())
+      return {OutsideTrack, kml::kInvalidMarkId};
+    data.m_point = track->GetPoint(*distance);
+  }
+  else
+  {
+    if (!mercator::ValidLat(anchor.m_lat) || !mercator::ValidLon(anchor.m_lon))
+      return {InvalidPoint, kml::kInvalidMarkId};
+    data.m_point = mercator::FromLatLon(anchor);
+  }
+
+  auto const category = track ? track->GetGroupId() : LastEditedBMCategory();
+  data.m_properties[kRequest] = requestId;
+  data.m_properties[kSignature] = signature;
+  data.m_timestamp = kml::TimestampClock::now();
+  auto edit = GetEditSession();
+  // The place-page CreateBookmark(data, category) can restore the last deleted mark.
+  auto const id = edit.CreateBookmark(std::move(data))->GetId();
+  edit.AttachBookmark(id, category);
+  return {Ok, id};
+}
+
+kml::MarkGroupId BookmarkManager::FindImportedGpx(std::string const & digest) const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  for (auto id : GetUnsortedBmGroupsIdList())
+  {
+    auto const & properties = GetCategoryData(id).m_properties;
+    auto const it = properties.find(kGpxImportDigest);
+    if (it != properties.end() && it->second == digest && !GetTrackIds(id).empty())
+      return id;
+  }
+  return kml::kInvalidMarkGroupId;
+}
+
+void BookmarkManager::LoadBookmark(std::string const & filePath, bool isTemporaryFile, std::string const & gpxDigest)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   // Defer bookmark loading in case of another asynchronous process.
   if (!m_loadBookmarksFinished || m_asyncLoadingInProgress)
   {
-    m_bookmarkLoadingQueue.emplace_back(filePath, isTemporaryFile, false);
+    m_bookmarkLoadingQueue.emplace_back(filePath, isTemporaryFile, false, gpxDigest);
     return;
   }
 
   NotifyAboutStartAsyncLoading();
-  LoadBookmarkRoutine(filePath, isTemporaryFile);
+  LoadBookmarkRoutine(filePath, isTemporaryFile, gpxDigest);
 }
 
 void BookmarkManager::ReloadBookmark(std::string const & filePath)
@@ -2144,9 +2228,16 @@ void BookmarkManager::ReloadBookmark(std::string const & filePath)
   ReloadBookmarkRoutine(filePath);
 }
 
-void BookmarkManager::LoadBookmarkRoutine(std::string const & filePath, bool isTemporaryFile)
+void BookmarkManager::LoadBookmarkRoutine(std::string const & filePath, bool isTemporaryFile,
+                                          std::string const & gpxDigest)
 {
-  GetPlatform().RunTask(Platform::Thread::File, [this, filePath, isTemporaryFile]()
+  if (!gpxDigest.empty() && FindImportedGpx(gpxDigest) != kml::kInvalidMarkGroupId)
+  {
+    NotifyAboutFile(true, filePath, isTemporaryFile);
+    NotifyAboutFinishAsyncLoading(std::make_shared<KMLDataCollection>());
+    return;
+  }
+  GetPlatform().RunTask(Platform::Thread::File, [this, filePath, isTemporaryFile, gpxDigest]()
   {
     if (m_needTeardown)
       return;
@@ -2176,8 +2267,10 @@ void BookmarkManager::LoadBookmarkRoutine(std::string const & filePath, bool isT
       if (m_needTeardown)
         return;
 
-      if (kmlData && kmlData->HasContent())
+      if (kmlData && kmlData->HasContent() && (gpxDigest.empty() || !kmlData->m_tracksData.empty()))
       {
+        if (!gpxDigest.empty())
+          kmlData->m_categoryData.m_properties[kGpxImportDigest] = gpxDigest;
         // Set last modified date for imported tracks before saving them, if it wasn't set in KML/GPX file.
         if (kmlData->m_categoryData.m_lastModified == kml::Timestamp{})
           kmlData->m_categoryData.m_lastModified = FileModificationTimestamp(filePath);
@@ -2238,10 +2331,11 @@ void BookmarkManager::NotifyAboutStartAsyncLoading()
 {
   if (m_needTeardown)
     return;
+  // Reserve the loader on the caller's GUI thread before another import can enqueue the same file.
+  m_asyncLoadingInProgress = true;
 
   GetPlatform().RunTask(Platform::Thread::Gui, [this]()
   {
-    m_asyncLoadingInProgress = true;
     if (m_asyncLoadingCallbacks.m_onStarted != nullptr)
       m_asyncLoadingCallbacks.m_onStarted();
   });
@@ -2280,7 +2374,7 @@ void BookmarkManager::NotifyAboutFinishAsyncLoading(KMLDataCollectionPtr && coll
       if (info.m_isReloading)
         ReloadBookmarkRoutine(info.m_filename);
       else
-        LoadBookmarkRoutine(info.m_filename, info.m_isTemporaryFile);
+        LoadBookmarkRoutine(info.m_filename, info.m_isTemporaryFile, info.m_gpxDigest);
     }
     else
     {

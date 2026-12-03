@@ -312,6 +312,58 @@ JNIEXPORT void Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeCha
       dp::Color::FromARGB(static_cast<uint32_t>(color)));
 }
 
+JNIEXPORT jlong Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeFindWaypointRequest(JNIEnv * env, jclass,
+                                                                                                  jstring requestId)
+{
+  auto const * bookmark = frm()->GetBookmarkManager().FindWaypointRequest(jni::ToNativeString(env, requestId));
+  return bookmark ? static_cast<jlong>(bookmark->GetId()) : -1;
+}
+
+JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeGetTrackAnchor(JNIEnv * env,
+                                                                                                    jclass,
+                                                                                                    jlong trackId)
+{
+  auto const & manager = frm()->GetBookmarkManager();
+  auto const * track = manager.GetTrack(static_cast<kml::TrackId>(trackId));
+  if (!track)
+    return nullptr;
+  auto const selection = manager.GetTrackSelectionInfo(track->GetId());
+  auto const point = mercator::ToLatLon(selection.m_trackPoint);
+  jdouble values[] = {track->GetLengthMeters(), selection.IsValid() ? selection.m_distFromBegM : -1.0, point.m_lat,
+                      point.m_lon};
+  auto result = env->NewDoubleArray(4);
+  env->SetDoubleArrayRegion(result, 0, 4, values);
+  return result;
+}
+
+JNIEXPORT jlong Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeAddWaypointOnce(
+    JNIEnv * env, jclass, jstring requestId, jstring signature, jlong trackId, jboolean alongTrack, jdouble meters,
+    jdouble lat, jdouble lon, jboolean water, jstring name, jstring note)
+{
+  kml::BookmarkData data;
+  kml::SetDefaultStr(data.m_name, jni::ToNativeString(env, name));
+  kml::SetDefaultStr(data.m_description, jni::ToNativeString(env, note));
+  data.m_icon = water ? kml::BookmarkIcon::Water : kml::BookmarkIcon::Information;
+  data.m_color.m_predefinedColor = water ? kml::PredefinedColor::Blue : kml::PredefinedColor::Red;
+  auto const [status, id] = frm()->GetBookmarkManager().AddWaypointOnce(
+      jni::ToNativeString(env, requestId), jni::ToNativeString(env, signature), static_cast<kml::TrackId>(trackId),
+      alongTrack ? std::optional<double>(meters) : std::nullopt, {lat, lon}, std::move(data));
+  return status == BookmarkManager::WaypointStatus::Ok ? static_cast<jlong>(id) : -static_cast<jlong>(status);
+}
+
+JNIEXPORT jlong Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeFindImportedGpx(JNIEnv * env, jclass,
+                                                                                              jstring digest)
+{
+  return static_cast<jlong>(frm()->GetBookmarkManager().FindImportedGpx(jni::ToNativeString(env, digest)));
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeImportAgentGpx(JNIEnv * env, jclass,
+                                                                                            jstring path,
+                                                                                            jstring digest)
+{
+  frm()->GetBookmarkManager().LoadBookmark(jni::ToNativeString(env, path), true, jni::ToNativeString(env, digest));
+}
+
 JNIEXPORT jobject Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeAddBookmarkToLastEditedCategory(
     JNIEnv * env, jobject, double lat, double lon)
 {

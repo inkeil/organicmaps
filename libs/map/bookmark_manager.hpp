@@ -25,6 +25,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -310,7 +311,21 @@ public:
 
   /// Scans and loads all kml files with bookmarks.
   void LoadBookmarks();
-  void LoadBookmark(std::string const & filePath, bool isTemporaryFile);
+  void LoadBookmark(std::string const & filePath, bool isTemporaryFile, std::string const & gpxDigest = {});
+  Bookmark const * FindWaypointRequest(std::string const & requestId) const;
+  enum class WaypointStatus
+  {
+    Ok,
+    InvalidPoint,
+    TrackUnavailable,
+    OutsideTrack,
+    ConflictingRequest,
+    Loading
+  };
+  std::pair<WaypointStatus, kml::MarkId> AddWaypointOnce(std::string const & requestId, std::string const & signature,
+                                                         kml::TrackId trackId, std::optional<double> distance,
+                                                         ms::LatLon const & anchor, kml::BookmarkData data);
+  kml::MarkGroupId FindImportedGpx(std::string const & digest) const;
   void ReloadBookmark(std::string const & filePath);
 
   /// Uses the same file name from which was loaded, or
@@ -645,7 +660,7 @@ private:
   void NotifyAboutStartAsyncLoading();
   void NotifyAboutFinishAsyncLoading(KMLDataCollectionPtr && collection);
   void NotifyAboutFile(bool success, std::string const & filePath, bool isTemporaryFile);
-  void LoadBookmarkRoutine(std::string const & filePath, bool isTemporaryFile);
+  void LoadBookmarkRoutine(std::string const & filePath, bool isTemporaryFile, std::string const & gpxDigest);
   void ReloadBookmarkRoutine(std::string const & filePath);
 
   using BookmarksChecker = std::function<bool(kml::FileData const &)>;
@@ -797,15 +812,18 @@ private:
   bool m_asyncLoadingInProgress = false;
   struct BookmarkLoaderInfo
   {
-    BookmarkLoaderInfo(std::string const & filename, bool isTemporaryFile, bool isReloading)
+    BookmarkLoaderInfo(std::string const & filename, bool isTemporaryFile, bool isReloading,
+                       std::string const & gpxDigest = {})
       : m_filename(filename)
       , m_isTemporaryFile(isTemporaryFile)
       , m_isReloading(isReloading)
+      , m_gpxDigest(gpxDigest)
     {}
 
     std::string m_filename;
     bool m_isTemporaryFile = false;
     bool m_isReloading = false;
+    std::string m_gpxDigest;
   };
   std::list<BookmarkLoaderInfo> m_bookmarkLoadingQueue;
 

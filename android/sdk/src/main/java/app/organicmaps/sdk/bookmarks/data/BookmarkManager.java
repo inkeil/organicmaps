@@ -178,6 +178,9 @@ public enum BookmarkManager {
       tmpFile.delete();
     }
 
+    for (BookmarksLoadingListener listener : new ArrayList<>(mListeners))
+      listener.onBookmarksFileResult(fileName, success);
+
     if (success)
     {
       for (BookmarksLoadingListener listener : mListeners)
@@ -628,6 +631,22 @@ public enum BookmarkManager {
 
   private native void nativeDeleteBookmark(long bmkId);
 
+  @MainThread
+  public static native long nativeFindWaypointRequest(String requestId);
+  @MainThread
+  public static native @Nullable double[] nativeGetTrackAnchor(long trackId);
+
+  // On success this returns a bookmark ID, otherwise the negated native WaypointStatus.
+  @MainThread
+  public static native long nativeAddWaypointOnce(String requestId, String signature, long trackId, boolean alongTrack,
+                                                  double meters, double lat, double lon, boolean water, String name,
+                                                  String note);
+
+  @MainThread
+  public static native long nativeFindImportedGpx(String digest);
+  @MainThread
+  public static native void nativeImportAgentGpx(String stagedFile, String digest);
+
   private static native boolean nativeHasTrack(long trackId);
 
   private static native void nativeDeleteBookmarksAndTracks(@NonNull long[] bookmarkIds, @NonNull long[] trackIds);
@@ -694,6 +713,7 @@ public enum BookmarkManager {
     default void onBookmarksLoadingFinished() {}
     default void onBookmarksFileUnsupported(@NonNull Uri uri) {}
     default void onBookmarksFileDownloadFailed(@NonNull Uri uri, @NonNull String string) {}
+    default void onBookmarksFileResult(@NonNull String path, boolean success) {}
     default void onBookmarksFileImportSuccessful() {}
     default void onBookmarksFileImportFailed() {}
   }

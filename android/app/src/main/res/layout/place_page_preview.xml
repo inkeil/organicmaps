@@ -337,4 +337,15 @@
     android:paddingEnd="@dimen/margin_base"
     android:gravity="center_vertical|start"
     android:textAllCaps="false" />
+  <Button
+    android:id="@+id/place_page_assistant"
+    style="?android:attr/borderlessButtonStyle"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical|start"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingEnd="@dimen/margin_base"
+    android:text="@string/agent_ask_track"
+    android:textAllCaps="false"
+    android:visibility="gone" />
 </LinearLayout>

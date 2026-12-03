@@ -64,6 +64,7 @@ import app.organicmaps.help.HelpActivity;
 import app.organicmaps.intent.Factory;
 import app.organicmaps.intent.IntentProcessor;
 import app.organicmaps.location.TrackRecordingService;
+import app.organicmaps.mapagent.MapAssistantSheet;
 import app.organicmaps.maplayer.MapButtonsController;
 import app.organicmaps.maplayer.MapButtonsViewModel;
 import app.organicmaps.maplayer.ToggleMapLayerFragment;
@@ -864,6 +865,16 @@ public class MwmActivity extends BaseMwmFragmentActivity
     case help -> showHelp();
     case trackRecordingStatus -> toggleTrackRecordingPP();
     }
+  }
+
+  public void showMapAssistant(@Nullable MapObject object)
+  {
+    if (getSupportFragmentManager().isStateSaved())
+      return;
+    MapObject selection = object == null ? mPlacePageViewModel.getMapObject().getValue() : object;
+    MapAssistantSheet.open(getSupportFragmentManager(),
+                           selection != null && !selection.isTrackRecording() ? selection : null);
+    closeFloatingPanels();
   }
 
   public void showWeather(@Nullable MapObject object)

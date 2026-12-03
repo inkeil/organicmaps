@@ -1025,6 +1025,10 @@
     <string name="agent_prompt_weather">這裡明天會下雨嗎？</string>
     <string name="agent_prompt_track_weather">這條軌跡沿途天氣怎麼樣？</string>
     <string name="agent_prompt_tracks">我收藏了哪些軌跡？</string>
+    <string name="agent_prompt_weekend">這個地點附近，週末適合走哪條路線？</string>
+    <string name="agent_prompt_climb">這條軌跡哪一公里爬升最多？</string>
+    <string name="weather_ask_day">詢問助手這天的天氣</string>
+    <string name="agent_prompt_forecast_date">%s 這裡的降水機率、陣風和日落時間如何？</string>
     <string name="agent_prompt_pace">幫我規劃這條軌跡的徒步節奏</string>
     <string name="agent_local_climb">爬升最多的 %1$.0f 公尺：第 %2$.2f–%3$.2f 公里，累計爬升 %4$.0f 公尺</string>
     <string name="agent_local_pace">按平路每小時 4 公里估算：行走 %1$d 分鐘，休息 %2$d 分鐘</string>

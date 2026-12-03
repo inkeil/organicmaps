@@ -1026,6 +1026,10 @@
     <string name="agent_prompt_weather">Will it rain here tomorrow?</string>
     <string name="agent_prompt_track_weather">What is the forecast along this track?</string>
     <string name="agent_prompt_tracks">Which tracks have I saved?</string>
+    <string name="agent_prompt_weekend">Which hikes near this point fit this weekend?</string>
+    <string name="agent_prompt_climb">Which kilometer gains the most elevation?</string>
+    <string name="weather_ask_day">Ask about this day\'s weather</string>
+    <string name="agent_prompt_forecast_date">What are the rain chance, wind gusts and sunset time here on %s?</string>
     <string name="agent_prompt_pace">Plan my hiking pace along this track</string>
     <string name="agent_local_climb">Most ascent over %1$.0f m: km %2$.2f–%3$.2f, gaining %4$.0f m</string>
     <string name="agent_local_pace">Hiking estimate at 4 km/h on level ground: %1$d min walking + %2$d min resting</string>

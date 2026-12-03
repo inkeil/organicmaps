@@ -1021,6 +1021,11 @@
     <string name="agent_fetch_weather">正在查询天气…</string>
     <string name="agent_using_tool">正在读取地图数据…</string>
     <string name="agent_ask_track">问这条轨迹</string>
+    <string name="agent_ask_place">问这个地点</string>
+    <string name="agent_question_location">提问位置 · %s</string>
+    <string name="agent_location_missing">这条旧对话未保存提问位置</string>
+    <string name="agent_track_point">轨迹上的点</string>
+    <string name="agent_track_coordinates">%1$s · 距起点 %2$.2f 公里</string>
     <string name="agent_map_center">地图中心</string>
     <string name="agent_track_summary">%1$s · %2$.2f 公里</string>
     <string name="agent_import">导入 GPX 轨迹</string>

@@ -1022,6 +1022,11 @@
     <string name="agent_fetch_weather">Checking the forecast…</string>
     <string name="agent_using_tool">Checking map data…</string>
     <string name="agent_ask_track">Ask about this track</string>
+    <string name="agent_ask_place">Ask about this place</string>
+    <string name="agent_question_location">Asking about · %s</string>
+    <string name="agent_location_missing">This conversation has no saved location.</string>
+    <string name="agent_track_point">Point on track</string>
+    <string name="agent_track_coordinates">%1$s · %2$.2f km from start</string>
     <string name="agent_map_center">Map center</string>
     <string name="agent_track_summary">%1$s · %2$.2f km</string>
     <string name="agent_import">Import GPX track</string>

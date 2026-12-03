@@ -52,6 +52,21 @@ public final class MapAssistantSheet extends BottomSheetDialogFragment
       header.setText(scope.source().equals("track")
                          ? getString(R.string.agent_track_summary, title, scope.length() / 1000) + "\n" + coords
                          : title + " · " + coords);
+      JSONObject analysis = selected.optJSONObject("climb_analysis");
+      JSONObject climb = analysis == null ? null : analysis.optJSONObject("most_ascent_1000m");
+      if (climb != null && climb.optDouble("ascent_m") > 0)
+        header.append("\n"
+                      + getString(R.string.agent_local_climb, climb.optDouble("length_m"),
+                                  climb.optDouble("start_m") / 1000, climb.optDouble("end_m") / 1000,
+                                  climb.optDouble("ascent_m")));
+      JSONObject plan = selected.optJSONObject("hiking_plan");
+      if (plan != null)
+      {
+        if (!plan.optBoolean("elevation_available"))
+          header.append("\n" + getString(R.string.agent_climb_missing));
+        header.append(
+            "\n" + getString(R.string.agent_local_pace, plan.optInt("moving_min"), plan.optInt("break_total_min")));
+      }
     });
     v.findViewById(R.id.agent_import).setOnClickListener(b -> picker.launch(new String[] {"*/*"}));
     Button importAttached = v.findViewById(R.id.agent_import_attached);

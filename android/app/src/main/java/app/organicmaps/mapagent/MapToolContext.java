@@ -6,16 +6,25 @@ import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.bookmarks.data.Track;
+import app.organicmaps.sdk.util.concurrency.ThreadPool;
+import app.organicmaps.sdk.util.concurrency.UiThread;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.json.*;
 
 /** A selection captured when the user opens the sheet. Panning the map cannot retarget a later call. */
 public record MapToolContext(String source, String title, double lat, double lon, long trackId, double length,
-                             double selectedMeters, String process)
+                             double selectedMeters, String process, @Nullable String climbs)
 {
   private static final String PROCESS = UUID.randomUUID().toString();
 
-  public static MapToolContext capture(@Nullable MapObject object)
+  public MapToolContext(String source, String title, double lat, double lon, long trackId, double length,
+                        double selectedMeters, String process)
+  {
+    this(source, title, lat, lon, trackId, length, selectedMeters, process, null);
+  }
+
+  static MapToolContext capture(@Nullable MapObject object)
   {
     if (object == null)
     {
@@ -39,6 +48,33 @@ public record MapToolContext(String source, String title, double lat, double lon
     return new MapToolContext("selected_point", name, object.getLat(), object.getLon(), -1, 0, -1, PROCESS);
   }
 
+  public static void capture(@Nullable MapObject object, Consumer<MapToolContext> done)
+  {
+    MapToolContext scope = capture(object);
+    if (!(object instanceof Track track))
+    {
+      done.accept(scope);
+      return;
+    }
+    // Take a Java-owned profile before releasing the native map selection. Only the compact summary enters the Intent.
+    var profile = track.getElevationInfo();
+    ThreadPool.getWorker().execute(() -> {
+      String summary;
+      try
+      {
+        summary = TrackClimbs.describe(profile, scope.length).toString();
+      }
+      catch (JSONException e)
+      {
+        // Keep the original selection usable if the profile contains a non-finite measurement.
+        summary = null;
+      }
+      MapToolContext enriched = new MapToolContext(scope.source, scope.title, scope.lat, scope.lon, scope.trackId,
+                                                   scope.length, scope.selectedMeters, scope.process, summary);
+      UiThread.run(() -> done.accept(enriched));
+    });
+  }
+
   boolean staleTrack()
   {
     return trackId != -1 && !PROCESS.equals(process);
@@ -55,6 +91,9 @@ public record MapToolContext(String source, String title, double lat, double lon
         result.put("track_id", Long.toString(trackId));
       if (selectedMeters >= 0)
         result.put("selected_distance_m", selectedMeters);
+      JSONObject analysis = climbs == null ? new JSONObject().put("status", "reselect_track") : new JSONObject(climbs);
+      result.put("hiking_plan", analysis.remove("hiking_plan"));
+      result.put("climb_analysis", analysis);
     }
     return result;
   }
@@ -69,6 +108,7 @@ public record MapToolContext(String source, String title, double lat, double lon
         .put("track", trackId)
         .put("length", length)
         .put("distance", selectedMeters)
+        .put("climbs", climbs)
         .put("process", process);
   }
 
@@ -76,7 +116,7 @@ public record MapToolContext(String source, String title, double lat, double lon
   {
     return new MapToolContext(o.getString("source"), o.optString("title"), o.getDouble("lat"), o.getDouble("lon"),
                               o.getLong("track"), o.getDouble("length"), o.getDouble("distance"),
-                              o.getString("process"));
+                              o.getString("process"), o.optString("climbs", null));
   }
 
   public Bundle bundle()
@@ -90,6 +130,7 @@ public record MapToolContext(String source, String title, double lat, double lon
     b.putDouble("length", length);
     b.putDouble("distance", selectedMeters);
     b.putString("process", process);
+    b.putString("climbs", climbs);
     return b;
   }
 
@@ -97,6 +138,6 @@ public record MapToolContext(String source, String title, double lat, double lon
   {
     return new MapToolContext(b.getString("source"), b.getString("title"), b.getDouble("lat"), b.getDouble("lon"),
                               b.getLong("track"), b.getDouble("length"), b.getDouble("distance"),
-                              b.getString("process"));
+                              b.getString("process"), b.getString("climbs"));
   }
 }

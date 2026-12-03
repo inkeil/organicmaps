@@ -172,6 +172,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
   private RoutingPlanViewModel mRoutingPlanViewModel;
   private PlacePageViewModel mPlacePageViewModel;
+  private int mAssistantOpenRequest;
   private SearchPageViewModel mSearchPageViewModel;
   private MapButtonsViewModel mMapButtonsViewModel;
   private MapButtonsController.LayoutMode mPreviousMapLayoutMode;
@@ -864,12 +865,15 @@ public class MwmActivity extends BaseMwmFragmentActivity
     if (getSupportFragmentManager().isStateSaved())
       return;
     MapObject selection = object == null ? mPlacePageViewModel.getMapObject().getValue() : object;
-    MapToolContext scope =
-        MapToolContext.capture(selection != null && !selection.isTrackRecording() ? selection : null);
-    Intent chat = new Intent(this, MapChatActivity.class);
-    chat.putExtras(scope.bundle());
-    startActivity(chat);
-    closeFloatingPanels();
+    int request = ++mAssistantOpenRequest;
+    MapToolContext.capture(selection != null && !selection.isTrackRecording() ? selection : null, scope -> {
+      if (request != mAssistantOpenRequest || getSupportFragmentManager().isStateSaved() || isFinishing())
+        return;
+      Intent chat = new Intent(this, MapChatActivity.class);
+      chat.putExtras(scope.bundle());
+      startActivity(chat);
+      closeFloatingPanels();
+    });
   }
 
   public void showWeather(@Nullable MapObject object)
@@ -1098,6 +1102,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
   @Override
   protected void onPause()
   {
+    ++mAssistantOpenRequest;
     if (mOnmapDownloader != null)
       mOnmapDownloader.onPause();
     MwmApplication.from(this).getSensorHelper().removeListener(this);

@@ -218,6 +218,8 @@ public final class MapChatFragment extends Fragment
     location.setClickable(located);
     ((TextView) root.findViewById(R.id.chat_prompt_weather))
         .setText(scope.source().equals("track") ? R.string.agent_prompt_track_weather : R.string.agent_prompt_weather);
+    ((TextView) root.findViewById(R.id.chat_prompt_tracks))
+        .setText(scope.source().equals("track") ? R.string.agent_prompt_pace : R.string.agent_prompt_tracks);
     root.findViewById(R.id.chat_composer).setVisibility(model.archiveOnly() ? View.GONE : View.VISIBLE);
     input.setText(model.draft());
     input.setSelection(input.length());

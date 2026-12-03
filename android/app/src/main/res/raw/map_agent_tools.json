@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "get_map_context",
-      "description": "Read the point and optional track captured when this map session opened. Distances are meters along the recorded track.",
+      "description": "Read the selected map point or track. For the selected track, read climb_analysis for the maximum ascent over 1 km or 500 m and the biggest sustained climb. Use hiking_plan for stage distances, ascent, descent and estimated walking and rest times. Report the recorded direction, the actual comparison length and the pace assumptions. Distances are meters from the recorded start.",
       "parameters": {"type": "object", "properties": {}, "additionalProperties": false}
     }
   },

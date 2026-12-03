@@ -274,7 +274,12 @@ dependencies {
   // Workaround for a duplicate-classes error caused by some outdated dependency:
   // > A failure occurred while executing com.android.build.gradle.internal.tasks.CheckDuplicatesRunnable
   // See https://stackoverflow.com/a/75719642
-  implementation libs.markwon
+  implementation libs.markwon.core
+  implementation libs.markwon.ext.tables
+  implementation libs.markwon.ext.strikethrough
+  implementation libs.markwon.ext.tasklist
+  implementation libs.markwon.html
+  implementation libs.markwon.linkify
   implementation libs.androidx.core
   implementation libs.androidx.annotation
   implementation libs.androidx.appcompat

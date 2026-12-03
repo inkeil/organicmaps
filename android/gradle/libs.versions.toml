@@ -1,4 +1,5 @@
 [versions]
+markwon = "4.6.2"
 agp = "9.4.1"
 detekt = "1.23.8"
 ktlint = "1.8.0"
@@ -74,7 +75,12 @@ vanniktech-maven-publish = "0.37.0"
 vulkan-validation-layers = "1.4.363.0"
 
 [libraries]
-markwon = { module = "io.noties.markwon:core", version = "4.6.2" }
+markwon-core = { module = "io.noties.markwon:core", version.ref = "markwon" }
+markwon-ext-tables = { module = "io.noties.markwon:ext-tables", version.ref = "markwon" }
+markwon-ext-strikethrough = { module = "io.noties.markwon:ext-strikethrough", version.ref = "markwon" }
+markwon-ext-tasklist = { module = "io.noties.markwon:ext-tasklist", version.ref = "markwon" }
+markwon-html = { module = "io.noties.markwon:html", version.ref = "markwon" }
+markwon-linkify = { module = "io.noties.markwon:linkify", version.ref = "markwon" }
 android-tools-desugaring = { module = "com.android.tools:desugar_jdk_libs", version.ref = "android-tools-desugaring" }
 
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "androidx-annotation" }

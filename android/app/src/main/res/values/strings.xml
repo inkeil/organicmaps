@@ -988,6 +988,10 @@
     <string name="weather_hourly">Hourly forecast</string>
     <string name="weather_days">Daily forecasts (%d)</string>
     <string name="weather_day_range">%1$s–%2$s °C · Max rain chance %3$s%%</string>
+    <string name="weather_rain_probability">Rain chance</string>
+    <string name="weather_wind_gust">Wind gusts</string>
+    <string name="weather_sunrise_label">Sunrise</string>
+    <string name="weather_sunset_label">Sunset</string>
     <string name="weather_summary">%1$s · %2$s °C · Rain %3$s%% · Gusts %4$s km/h</string>
     <string name="weather_sun">Sunrise %1$s   Sunset %2$s</string>
     <string name="weather_updated">Saved %s</string>

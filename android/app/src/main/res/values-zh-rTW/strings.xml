@@ -987,6 +987,10 @@
     <string name="weather_hourly">逐小時預報</string>
     <string name="weather_days">逐日預報（%d 天）</string>
     <string name="weather_day_range">%1$s 至 %2$s °C · 最高降水機率 %3$s%%</string>
+    <string name="weather_rain_probability">降水機率</string>
+    <string name="weather_wind_gust">陣風</string>
+    <string name="weather_sunrise_label">日出</string>
+    <string name="weather_sunset_label">日落</string>
     <string name="weather_summary">%1$s · %2$s °C · 降水 %3$s%% · 陣風 %4$s km/h</string>
     <string name="weather_sun">日出 %1$s   日落 %2$s</string>
     <string name="weather_updated">快取於 %s</string>

@@ -47452,6 +47452,36 @@ en = Ask about this track
 zh-Hans = 问这条轨迹
 zh-Hant = 詢問這條軌跡
 
+[agent_ask_place]
+tags = android-app
+en = Ask about this place
+zh-Hans = 问这个地点
+zh-Hant = 詢問這個地點
+
+[agent_question_location]
+tags = android-app
+en = Asking about · %s
+zh-Hans = 提问位置 · %s
+zh-Hant = 提問位置 · %s
+
+[agent_location_missing]
+tags = android-app
+en = This conversation has no saved location.
+zh-Hans = 这条旧对话未保存提问位置
+zh-Hant = 這段舊對話未儲存提問位置
+
+[agent_track_point]
+tags = android-app
+en = Point on track
+zh-Hans = 轨迹上的点
+zh-Hant = 軌跡上的點
+
+[agent_track_coordinates]
+tags = android-app
+en = %1$s · %2$.2f km from start
+zh-Hans = %1$s · 距起点 %2$.2f 公里
+zh-Hant = %1$s · 距起點 %2$.2f 公里
+
 [agent_map_center]
 tags = android-app
 en = Map center

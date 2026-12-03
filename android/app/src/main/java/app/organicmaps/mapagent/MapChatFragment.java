@@ -1,6 +1,8 @@
 package app.organicmaps.mapagent;
 
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
@@ -17,10 +19,12 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import app.organicmaps.MwmActivity;
 import app.organicmaps.R;
 import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
 import app.organicmaps.util.WindowInsetUtils;
 import java.io.IOException;
+import java.util.Locale;
 import org.json.*;
 
 public final class MapChatFragment extends Fragment
@@ -168,10 +172,50 @@ public final class MapChatFragment extends Fragment
   private void updateContext(View root)
   {
     scope = model.scope();
-    String context =
-        scope.title() == null || scope.title().isEmpty() ? getString(R.string.agent_map_center) : scope.title();
-    ((TextView) root.findViewById(R.id.chat_context))
-        .setText(model.archiveOnly() ? getString(R.string.agent_history_title) : context);
+    View location = root.findViewById(R.id.chat_location);
+    TextView heading = root.findViewById(R.id.chat_context);
+    TextView coordinates = root.findViewById(R.id.chat_coordinates);
+    boolean located = model.hasOriginalLocation();
+    coordinates.setVisibility(located ? View.VISIBLE : View.GONE);
+    root.findViewById(R.id.chat_location_arrow).setVisibility(located ? View.VISIBLE : View.GONE);
+    if (located)
+    {
+      String name = scope.title();
+      if (name == null || name.trim().isEmpty())
+        name = getString(switch (scope.source()) {
+          case "track" -> R.string.agent_track_point;
+          case "map_center" -> R.string.agent_map_center;
+          default -> R.string.weather_title_point;
+        });
+      String pointName = name;
+      heading.setText(getString(R.string.agent_question_location, name));
+      String position = String.format(Locale.ROOT, "%.5f°%s, %.5f°%s", Math.abs(scope.lat()),
+                                      scope.lat() < 0 ? "S" : "N", Math.abs(scope.lon()), scope.lon() < 0 ? "W" : "E");
+      coordinates.setText(scope.selectedMeters() < 0
+                              ? position
+                              : getString(R.string.agent_track_coordinates, position, scope.selectedMeters() / 1000));
+      location.setOnClickListener(v -> {
+        Uri pin = Uri.parse("om://map")
+                      .buildUpon()
+                      .appendQueryParameter("ll", scope.lat() + "," + scope.lon())
+                      .appendQueryParameter("n", pointName)
+                      .appendQueryParameter("z", "16")
+                      .build();
+        Intent map = new Intent(Intent.ACTION_VIEW, pin, requireContext(), MwmActivity.class)
+                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(map);
+        requireActivity().finish();
+      });
+      location.setContentDescription(heading.getText() + ", " + coordinates.getText() + ", "
+                                     + getString(R.string.search_show_on_map));
+    }
+    else
+    {
+      heading.setText(R.string.agent_location_missing);
+      location.setOnClickListener(null);
+      location.setContentDescription(null);
+    }
+    location.setClickable(located);
     ((TextView) root.findViewById(R.id.chat_prompt_weather))
         .setText(scope.source().equals("track") ? R.string.agent_prompt_track_weather : R.string.agent_prompt_weather);
     root.findViewById(R.id.chat_composer).setVisibility(model.archiveOnly() ? View.GONE : View.VISIBLE);

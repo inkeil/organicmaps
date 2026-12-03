@@ -54,7 +54,7 @@ public class MapChatScreenTest
     {
       host.get().setTheme(R.style.MwmTheme);
       var activity = host.setup().get();
-      var scope = new MapToolContext("map_center", "", 34, 108, -1, 0, -1, "test");
+      var scope = new MapToolContext("selected_point", "香山公园北门", 39.99462, 116.19914, -1, 0, -1, "test");
       var gateway = MapGateway.from("https://example.org", "test-only-test-only-test-only-test-only");
       gateway.save(activity);
       File dir = ChatArchive.directory(activity);
@@ -63,7 +63,7 @@ public class MapChatScreenTest
                            .put("session", UUID.randomUUID().toString())
                            .put("gatewayIdentity", gateway.identity())
                            .put("history", "你\n今天会下雨吗？\n\n地图助手\n今天预计不会下雨。\n\n- "
-                                           + "**气温**：3–12°C\n- **降雨概率**：0%\n- **日落**：17:37");
+                                               + "**气温**：3–12°C\n- **降雨概率**：0%\n- **日落**：17:37");
       Files.write(new File(dir, ChatArchive.key(scope)).toPath(), old.toString().getBytes(StandardCharsets.UTF_8));
       MapChatFragment chat = new MapChatFragment();
       chat.setArguments(scope.bundle());
@@ -83,10 +83,20 @@ public class MapChatScreenTest
       assertEquals(View.VISIBLE, root.findViewById(R.id.chat_open_history).getVisibility());
       assertEquals(View.GONE, root.findViewById(R.id.chat_empty).getVisibility());
       assertFalse(root.findViewById(R.id.chat_send).isEnabled());
+      assertTrue(((TextView) root.findViewById(R.id.chat_context)).getText().toString().contains(scope.title()));
+      assertEquals("39.99462°N, 116.19914°E",
+                   ((TextView) root.findViewById(R.id.chat_coordinates)).getText().toString());
       snapshot(root, "conversation");
       root.findViewById(R.id.chat_open_history).performClick();
       chat.getChildFragmentManager().executePendingTransactions();
-      assertTrue(chat.getChildFragmentManager().findFragmentByTag("chat-history") instanceof ChatHistorySheet);
+      var sheet = (ChatHistorySheet) chat.getChildFragmentManager().findFragmentByTag("chat-history");
+      assertNotNull(sheet);
+      sheet.dismissNow();
+      root.findViewById(R.id.chat_location).performClick();
+      var map = Shadows.shadowOf(activity).getNextStartedActivity();
+      assertEquals(app.organicmaps.MwmActivity.class.getName(), map.getComponent().getClassName());
+      assertEquals("39.99462,116.19914", map.getData().getQueryParameter("ll"));
+      assertEquals(scope.title(), map.getData().getQueryParameter("n"));
     }
   }
 

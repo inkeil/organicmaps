@@ -741,8 +741,9 @@ public class PlacePageView extends Fragment implements View.OnClickListener, Vie
     updateWikipediaView();
     updateNotesView();
     updatePhoneView();
-    View assistant = requireView().findViewById(R.id.place_page_assistant);
-    UiUtils.showIf(mMapObject.isTrack() && !mMapObject.isTrackRecording(), assistant);
+    Button assistant = requireView().findViewById(R.id.place_page_assistant);
+    UiUtils.showIf(!mMapObject.isTrackRecording(), assistant);
+    assistant.setText(mMapObject.isTrack() ? R.string.agent_ask_track : R.string.agent_ask_place);
     assistant.setOnClickListener(v -> ((MwmActivity) requireActivity()).showMapAssistant(mMapObject));
     Button weather = requireView().findViewById(R.id.place_page_weather);
     UiUtils.showIf(!mMapObject.isTrackRecording(), weather);

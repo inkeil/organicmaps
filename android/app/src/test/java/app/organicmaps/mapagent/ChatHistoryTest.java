@@ -43,6 +43,7 @@ public class ChatHistoryTest
     assertEquals(key, ChatArchive.entries(app).get(0).id());
     assertTrue(model.openHistory(key));
     assertTrue(model.archiveOnly());
+    assertFalse(model.hasOriginalLocation());
     assertEquals(2, model.transcript().getValue().size());
     assertEquals("**气温** 12°C\n\n下午有风。", model.transcript().getValue().get(1).text());
     model.send(elsewhere, "This must stay offline");
@@ -57,6 +58,25 @@ public class ChatHistoryTest
     assertEquals("周末呢？", model.draft());
     assertEquals(2, model.transcript().getValue().size());
     assertFalse(model.openHistory("../invalid"));
+  }
+
+  @Test
+  public void twoPointsOnAnOutAndBackTrackKeepTheirOwnLocationAndDraft()
+  {
+    Application app = RuntimeEnvironment.getApplication();
+    var outbound = new MapToolContext("track", "山脊线", 34.2, 108.5, 7, 14000, 3200, "one-process");
+    var inbound = new MapToolContext("track", "山脊线", 34.2, 108.5, 7, 14000, 10800, "one-process");
+    MapChatModel first = new MapChatModel(app, new SavedStateHandle());
+    first.bind(outbound);
+    first.draft("上山时问这里");
+    MapChatModel second = new MapChatModel(app, new SavedStateHandle());
+    second.bind(inbound);
+    assertNull(second.draft());
+    second.draft("下山时问这里");
+    MapChatModel restored = new MapChatModel(app, new SavedStateHandle());
+    restored.bind(outbound);
+    assertEquals("上山时问这里", restored.draft());
+    assertEquals(outbound, restored.scope());
   }
 
   @Test

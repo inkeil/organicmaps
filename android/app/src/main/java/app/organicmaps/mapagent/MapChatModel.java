@@ -32,6 +32,7 @@ public final class MapChatModel extends AndroidViewModel
   private MapToolContext initialScope;
   private MapToolContext scope;
   private boolean archiveOnly;
+  private boolean hasOriginalLocation = true;
   private long updated;
 
   void bind(MapToolContext selection)
@@ -85,6 +86,11 @@ public final class MapChatModel extends AndroidViewModel
   {
     return scope;
   }
+  boolean hasOriginalLocation()
+  {
+    return hasOriginalLocation;
+  }
+
   boolean archiveOnly()
   {
     return archiveOnly;
@@ -109,6 +115,7 @@ public final class MapChatModel extends AndroidViewModel
         state.set(key, null);
       sessionFile = file;
       identity = currentIdentity();
+      hasOriginalLocation = original != null;
       archiveOnly = original == null || !identity.equals(data.optString("gatewayIdentity"));
       scope = original == null ? initialScope : original;
       state.set("archiveId", id);

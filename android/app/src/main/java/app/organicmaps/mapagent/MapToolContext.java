@@ -20,7 +20,8 @@ public record MapToolContext(String source, String title, double lat, double lon
     if (object == null)
     {
       double[] center = Framework.nativeGetScreenRectCenter();
-      return new MapToolContext("map_center", "", center[0], center[1], -1, 0, -1, PROCESS);
+      return new MapToolContext("map_center", Framework.nativeGetAddress(center[0], center[1]), center[0], center[1],
+                                -1, 0, -1, PROCESS);
     }
     if (object instanceof Track t)
     {
@@ -32,8 +33,10 @@ public record MapToolContext(String source, String title, double lat, double lon
                                 t.isRelationTrack() || anchor == null ? -1 : t.getTrackId(),
                                 anchor == null ? 0 : anchor[0], selected ? anchor[1] : -1, PROCESS);
     }
-    return new MapToolContext("selected_point", object.getTitle(), object.getLat(), object.getLon(), -1, 0, -1,
-                              PROCESS);
+    String name = object.getTitle();
+    if (name == null || name.trim().isEmpty())
+      name = object.getAddress();
+    return new MapToolContext("selected_point", name, object.getLat(), object.getLon(), -1, 0, -1, PROCESS);
   }
 
   boolean staleTrack()

@@ -1011,4 +1011,25 @@
     <string name="weather_view_here">查看新地圖中心的天氣</string>
     <string name="weather_round_trip">起終點</string>
     <string name="weather_cache_track">快取沿途預報</string>
+    <string name="agent_title">地圖助手</string>
+    <string name="agent_ask_track">詢問這條軌跡</string>
+    <string name="agent_map_center">地圖中心</string>
+    <string name="agent_track_summary">%1$s · %2$.2f 公里</string>
+    <string name="agent_import">匯入 GPX 軌跡</string>
+    <string name="agent_water">水源</string>
+    <string name="agent_hazard">危險點</string>
+    <string name="agent_note">備註（選填）</string>
+    <string name="agent_distance">距軌跡起點幾公里（留空使用選取點）</string>
+    <string name="agent_add">儲存標記</string>
+    <string name="agent_saved">標記已儲存</string>
+    <string name="agent_imported">軌跡已可在地圖上查看</string>
+    <string name="agent_importing">正在匯入 GPX…</string>
+    <string name="agent_outside">請輸入起點到終點範圍內的里程。</string>
+    <string name="agent_reselect">請在地圖上重新選取軌跡。</string>
+    <string name="agent_invalid_gpx">請選擇可讀取且包含軌跡或路線的 GPX 檔案。</string>
+    <string name="agent_failed">未能完成地圖操作。</string>
+    <string name="agent_missing">此項目已從地圖移除。</string>
+    <string name="agent_loading">收藏載入中，請稍後重試。</string>
+    <string name="agent_import_named">匯入 %s</string>
+    <string name="agent_attach">選擇 GPX 附件</string>
 </resources>

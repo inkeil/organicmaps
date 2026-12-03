@@ -1,8 +1,10 @@
+import asyncio
 import json
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from aiohttp import web
@@ -49,6 +51,29 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.g.finish(run, {"answer": "ok"})
         r = await self.post("turn", message="weather")
         self.assertEqual({"answer": "ok"}, await r.json())
+
+    async def test_stream_wakes_poll_and_replays_final_answer(self):
+        response = await self.post("turn", message="forecast", stream=True)
+        self.assertEqual({"calls": [], "partial": "", "revision": 0}, await response.json())
+        stdout = asyncio.StreamReader()
+        reader = asyncio.create_task(self.g.read(SimpleNamespace(stdout=stdout)))
+        try:
+            poll = asyncio.create_task(self.post("poll", stream=True, after=0))
+            await asyncio.sleep(0.01)
+            for delta in ("明天", "有雨"):
+                params = dict(threadId="t", turnId="u", itemId="a", delta=delta)
+                stdout.feed_data((json.dumps(dict(method="item/agentMessage/delta", params=params)) + "\n").encode())
+            snapshot = await (await asyncio.wait_for(poll, 2)).json()
+            self.assertEqual("明天有雨", snapshot["partial"])
+            # A retry with an old revision receives the whole current preview.
+            self.assertEqual(snapshot, await (await self.post("poll", stream=True, after=0)).json())
+            poll = asyncio.create_task(self.post("poll", stream=True, after=snapshot["revision"]))
+            await asyncio.sleep(0.01)
+            self.g.finish(self.g.active[self.base["session"]], {"answer": "明天有雨。"})
+            self.assertEqual({"answer": "明天有雨。"}, await (await asyncio.wait_for(poll, 2)).json())
+        finally:
+            stdout.feed_eof()
+            await reader
 
     async def test_tool_reply_retry_and_interrupted_session(self):
         await self.post("turn", message="mark a spring")

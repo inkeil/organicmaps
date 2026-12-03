@@ -155,8 +155,15 @@ class Gateway:
         self.db.commit()
         self.active.pop(run["session"], None)
         self.thread_runs.pop(run["thread"], None)
+        self.notify(run)
         if run.get("timer"):
             run["timer"].cancel()
+
+    @staticmethod
+    def notify(run):
+        run["revision"] += 1
+        run["changed"].set()
+        run["changed"] = asyncio.Event()
 
     async def timeout(self, run):
         if self.active.get(run["session"]) is not run:
@@ -204,6 +211,7 @@ class Gateway:
                                 "arguments": p["arguments"],
                             },
                         )
+                        self.notify(run)
                     else:
                         await self.send(
                             {
@@ -222,10 +230,18 @@ class Gateway:
                     and p.get("turnId", p.get("turn", {}).get("id")) != run["turn"]
                 ):
                     continue
+                elif run and method == "item/agentMessage/delta":
+                    if run["item"] != p["itemId"]:
+                        run["item"] = p["itemId"]
+                        run["partial"] = ""
+                    run["partial"] += p["delta"]
+                    self.notify(run)
                 elif run and method == "item/completed":
                     item = p["item"]
                     if item.get("type") == "agentMessage" and item.get("text"):
                         run["text"] = item["text"]
+                        run["partial"] = item["text"]
+                        self.notify(run)
                 elif run and method == "turn/completed":
                     turn = p["turn"]
                     if turn.get("status") == "completed" and run["text"]:
@@ -302,6 +318,15 @@ class Gateway:
                         run["calls"].pop(call, None)
         elif action != "poll":
             raise web.HTTPNotFound()
+        run = self.active.get(session)
+        if (action == "poll" and run and run["id"] == rid and not run["calls"]
+                and b.get("after") == run["revision"]):
+            try:
+                await asyncio.wait_for(run["changed"].wait(), 12)
+                # Coalesce bursts of provider tokens into one phone redraw.
+                await asyncio.sleep(0.075)
+            except asyncio.TimeoutError:
+                pass
         row = self.db.execute(
             "SELECT answer FROM turns WHERE id=? AND session=?", (rid, session)
         ).fetchone()
@@ -310,7 +335,10 @@ class Gateway:
         if row[0]:
             return web.json_response(json.loads(row[0]))
         run = self.active[session]
-        return web.json_response({"calls": [v[1] for v in run["calls"].values()]})
+        snapshot = {"calls": [v[1] for v in run["calls"].values()]}
+        if b.get("stream") is True:
+            snapshot.update(revision=run["revision"], partial=run["partial"])
+        return web.json_response(snapshot)
 
     async def begin(self, session, rid, message):
         if session in self.active or len(self.active) >= 16:
@@ -348,6 +376,10 @@ class Gateway:
             "session": session,
             "thread": thread,
             "text": "",
+            "partial": "",
+            "item": None,
+            "revision": 0,
+            "changed": asyncio.Event(),
             "calls": {},
             "turn": None,
         }

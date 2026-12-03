@@ -36,5 +36,94 @@
         "additionalProperties": false
       }
     }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_tracks",
+      "description": "Search the saved tracks on this phone by partial track or collection name. Returns length, elevation statistics when known, and a local track id. Use get_map_context for the current selection.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_weather_forecast",
+      "description": "Read Open-Meteo for the selected map point, or start, highest point or end of a saved track. Dates are local to the forecast location. Omitting date returns the available daily outlook; a specific date includes hourly rain probability, temperature and gusts.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "point": {
+            "type": "string",
+            "enum": [
+              "selected",
+              "start",
+              "peak",
+              "end"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "description": "Optional ISO date YYYY-MM-DD."
+          },
+          "track_id": {
+            "type": "string",
+            "description": "Optional saved track ID returned by search_tracks."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_online_tracks",
+      "description": "Search public Waymarked Trails hiking routes by place or route name. Returns OpenStreetMap relation IDs and links; data coverage varies.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "import_online_track",
+      "description": "Download the main geometry of a Waymarked Trails hiking relation from a search result and save it on this phone. Call only when the user asks to import that specific result.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "relation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "relation_id"
+        ],
+        "additionalProperties": false
+      }
+    }
   }
 ]

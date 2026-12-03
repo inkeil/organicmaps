@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:orientation="vertical" android:padding="12dp" android:fitsSystemWindows="true">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+    <Button android:id="@+id/chat_back" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      style="?android:attr/borderlessButtonStyle" android:text="@string/agent_back_map" />
+    <TextView android:id="@+id/chat_context" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+      android:ellipsize="end" android:maxLines="2" android:gravity="center" android:textAppearance="?attr/textAppearanceTitleMedium" />
+    <Button android:id="@+id/chat_settings" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      style="?android:attr/borderlessButtonStyle" android:text="@string/agent_connection" />
+  </LinearLayout>
+  <ScrollView android:id="@+id/chat_scroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+    <TextView android:id="@+id/chat_history" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:textIsSelectable="true" android:textAppearance="?attr/textAppearanceBodyLarge" android:padding="8dp" />
+  </ScrollView>
+  <Button android:id="@+id/chat_show" android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:text="@string/search_show_on_map" android:visibility="gone" />
+  <TextView android:id="@+id/chat_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" />
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+    <Button android:id="@+id/chat_attach" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+      android:maxLines="2" android:ellipsize="end" android:text="@string/agent_attach" />
+    <Button android:id="@+id/chat_local" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/agent_local_tools" />
+  </LinearLayout>
+  <EditText android:id="@+id/chat_draft" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:inputType="textCapSentences|textMultiLine" android:maxLines="4" android:maxLength="6000" android:hint="@string/agent_chat_hint" />
+  <Button android:id="@+id/chat_send" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/agent_send" />
+</LinearLayout>

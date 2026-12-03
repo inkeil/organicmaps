@@ -7,11 +7,9 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.ViewModelProvider;
 import app.organicmaps.R;
 import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
-import app.organicmaps.sdk.bookmarks.data.MapObject;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import java.text.NumberFormat;
 import java.text.ParsePosition;
@@ -27,16 +25,6 @@ public final class MapAssistantSheet extends BottomSheetDialogFragment
         if (uri != null)
           model.attach(requireContext(), uri);
       });
-
-  public static void open(FragmentManager fm, @Nullable MapObject object)
-  {
-    String tag = MapAssistantSheet.class.getName();
-    if (fm.isStateSaved() || fm.findFragmentByTag(tag) != null)
-      return;
-    MapAssistantSheet sheet = new MapAssistantSheet();
-    sheet.setArguments(MapToolContext.capture(object).bundle());
-    sheet.show(fm, tag);
-  }
 
   @Override
   public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle saved)
@@ -152,6 +140,8 @@ public final class MapAssistantSheet extends BottomSheetDialogFragment
           BookmarkManager.INSTANCE.showBookmarkCategoryOnMap(id);
         else
           BookmarkManager.INSTANCE.showBookmarkOnMap(id);
+        if (getActivity() instanceof MapChatActivity activity)
+          activity.finish();
       });
     }
     catch (JSONException e)

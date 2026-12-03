@@ -64,7 +64,8 @@ import app.organicmaps.help.HelpActivity;
 import app.organicmaps.intent.Factory;
 import app.organicmaps.intent.IntentProcessor;
 import app.organicmaps.location.TrackRecordingService;
-import app.organicmaps.mapagent.MapAssistantSheet;
+import app.organicmaps.mapagent.MapChatActivity;
+import app.organicmaps.mapagent.MapToolContext;
 import app.organicmaps.maplayer.MapButtonsController;
 import app.organicmaps.maplayer.MapButtonsViewModel;
 import app.organicmaps.maplayer.ToggleMapLayerFragment;
@@ -872,8 +873,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
     if (getSupportFragmentManager().isStateSaved())
       return;
     MapObject selection = object == null ? mPlacePageViewModel.getMapObject().getValue() : object;
-    MapAssistantSheet.open(getSupportFragmentManager(),
-                           selection != null && !selection.isTrackRecording() ? selection : null);
+    MapToolContext scope =
+        MapToolContext.capture(selection != null && !selection.isTrackRecording() ? selection : null);
+    Intent chat = new Intent(this, MapChatActivity.class);
+    chat.putExtras(scope.bundle());
+    startActivity(chat);
     closeFloatingPanels();
   }
 

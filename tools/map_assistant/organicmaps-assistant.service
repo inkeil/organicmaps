@@ -1,0 +1,27 @@
+[Unit]
+Description=Organic Maps personal Codex gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=om-map-agent
+Group=om-map-agent
+WorkingDirectory=/var/lib/organicmaps-assistant
+EnvironmentFile=/etc/organicmaps-assistant/service.env
+Environment=MAP_STATE_DIR=/var/lib/organicmaps-assistant
+Environment=MAP_PORT=8443
+Environment=MAP_TLS_CERT=/etc/organicmaps-assistant/tls.crt
+Environment=MAP_TLS_KEY=/etc/organicmaps-assistant/tls.key
+Environment=CODEX_BIN=/opt/organicmaps-assistant/codex
+ExecStart=/usr/bin/python3 /opt/organicmaps-assistant/server.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/organicmaps-assistant
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

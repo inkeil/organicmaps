@@ -56,7 +56,7 @@ public record MapToolContext(String source, String title, double lat, double lon
     return result;
   }
 
-  Bundle bundle()
+  public Bundle bundle()
   {
     Bundle b = new Bundle();
     b.putString("source", source);

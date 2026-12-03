@@ -521,6 +521,8 @@
     <activity
       android:name="app.organicmaps.widget.placepage.WikiArticleActivity"
       android:label="@string/place_description_title"/>
+    <activity android:name="app.organicmaps.mapagent.MapChatActivity" android:exported="false"
+      android:windowSoftInputMode="adjustResize" android:label="@string/agent_title" />
     <activity
       android:name="app.organicmaps.settings.DrivingOptionsActivity"
       android:label="@string/driving_options_title"/>

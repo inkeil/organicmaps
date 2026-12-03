@@ -38,6 +38,23 @@ public class ForecastTest
   }
 
   @Test
+  public void assistantUsesLocalDateUnitsAndMissingData() throws Exception
+  {
+    Forecast data = new Forecast(response(), 0, 16);
+    Forecast.Point point = new Forecast.Point(40, 116, Double.NaN);
+    Instant now = Instant.ofEpochSecond(MIDNIGHT - 3600);
+    JSONObject result = AgentForecast.describe(data, point, "2026-12-01", now);
+    assertTrue(result.getBoolean("ok"));
+    assertTrue(result.getBoolean("stale"));
+    JSONObject day = result.getJSONArray("days").getJSONObject(0);
+    assertEquals(0, day.getDouble("max_gust_kmh"), 0);
+    assertTrue(day.getString("sunrise").endsWith("+08:00"));
+    assertEquals(1, day.getJSONArray("hours").length());
+    assertEquals("forecast_out_of_range", AgentForecast.describe(data, point, "2027-01-01", now).getString("error"));
+    assertEquals("no_cached_forecast", AgentForecast.describe(null, point, "", now).getString("error"));
+  }
+
+  @Test
   public void arrivalUsesLocalSunriseAcrossMidnightAndRespectsForecastWindow() throws Exception
   {
     Forecast forecast = new Forecast(response(), 0, 7);

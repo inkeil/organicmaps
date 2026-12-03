@@ -47517,3 +47517,105 @@ tags = android-app
 en = Choose GPX attachment
 zh-Hans = 选择 GPX 附件
 zh-Hant = 選擇 GPX 附件
+
+[agent_back_map]
+tags = android-app
+en = Map
+zh-Hans = 地图
+zh-Hant = 地圖
+
+[agent_local_tools]
+tags = android-app
+en = Offline tools
+zh-Hans = 离线工具
+zh-Hant = 離線工具
+
+[agent_connection]
+tags = android-app
+en = Connection
+zh-Hans = 连接设置
+zh-Hant = 連線設定
+
+[agent_chat_hint]
+tags = android-app
+en = Ask about the map or a track
+zh-Hans = 询问地图、轨迹或天气
+zh-Hant = 詢問地圖、軌跡或天氣
+
+[agent_send]
+tags = android-app
+en = Send
+zh-Hans = 发送
+zh-Hant = 傳送
+
+[agent_you]
+tags = android-app
+en = You
+zh-Hans = 你
+zh-Hant = 你
+
+[agent_attached]
+tags = android-app
+en = GPX attached · Replace
+zh-Hans = 已选 GPX · 更换
+zh-Hant = 已選 GPX · 更換
+
+[agent_setup_needed]
+tags = android-app
+en = Connect to your map assistant to start chatting.
+zh-Hans = 请先设置地图助手服务连接。
+zh-Hant = 請先設定地圖助手服務連線。
+
+[agent_contacting]
+tags = android-app
+en = Waiting for the map assistant…
+zh-Hans = 正在等待地图助手…
+zh-Hant = 正在等待地圖助手…
+
+[agent_model_failed]
+tags = android-app
+en = The assistant could not finish this turn.
+zh-Hans = 助手未能完成本轮对话。
+zh-Hant = 助手未能完成本輪對話。
+
+[agent_disconnected]
+tags = android-app
+en = Connection interrupted. Retry to resume this request.
+zh-Hans = 连接中断，点重试可继续本次请求。
+zh-Hant = 連線中斷，點重試可繼續本次請求。
+
+[agent_unauthorized]
+tags = android-app
+en = Access denied. Check the connection token.
+zh-Hans = 认证失败，请检查服务访问令牌。
+zh-Hant = 認證失敗，請檢查服務存取權杖。
+
+[agent_retry]
+tags = android-app
+en = Retry
+zh-Hans = 重试
+zh-Hant = 重試
+
+[agent_endpoint]
+tags = android-app
+en = HTTPS service address
+zh-Hans = HTTPS 服务地址
+zh-Hant = HTTPS 服務位址
+
+[agent_token]
+tags = android-app
+en = Gateway access token
+zh-Hans = 网关访问令牌
+zh-Hant = 閘道存取權杖
+
+[agent_keep_token]
+tags = android-app
+en = Leave empty to keep the current token
+zh-Hans = 留空以保留当前令牌
+zh-Hant = 留空以保留目前權杖
+
+[agent_invalid_connection]
+tags = android-app
+en = Enter an HTTPS address and a valid gateway token.
+zh-Hans = 请输入 HTTPS 地址和有效的网关令牌。
+zh-Hant = 請輸入 HTTPS 位址及有效的閘道權杖。

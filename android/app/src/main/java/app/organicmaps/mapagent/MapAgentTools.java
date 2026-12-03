@@ -80,6 +80,10 @@ public final class MapAgentTools
           snapshot.put("attachment_id", attachment.id());
         done.accept(new JSONObject().put("ok", true).put("context", snapshot));
         return;
+      case "search_online_tracks":
+      case "import_online_track": OnlineTracks.call(context, name, args, done); return;
+      case "search_tracks": TrackQueries.search(args, done); return;
+      case "get_weather_forecast": TrackQueries.weather(context, scope, args, done); return;
       case "add_waypoint":
         done.accept(add(context, scope, callId, args, BookmarkManager::nativeAddWaypointOnce));
         return;

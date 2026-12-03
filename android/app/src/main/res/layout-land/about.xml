@@ -125,14 +125,6 @@
         android:textColor="?android:textColorPrimary"
         android:textStyle="bold" />
 
-      <app.organicmaps.widget.DonationView
-          android:id="@+id/donate"
-          android:layout_marginStart="@dimen/margin_base"
-          android:layout_marginEnd="@dimen/margin_base"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:layout_marginBottom="@dimen/margin_half" />
-
       <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -183,13 +175,6 @@
           app:drawableStartCompat="@drawable/ic_report_a_bug" />
 
       <TextView
-        android:id="@+id/support_us"
-        android:textAlignment="viewStart"
-        style="@style/MwmWidget.TextView.Item"
-        android:text="@string/how_to_support_us"
-        app:drawableStartCompat="@drawable/ic_donate" />
-
-      <TextView
         android:id="@+id/news"
         android:textAlignment="viewStart"
         style="@style/MwmWidget.TextView.Item"
@@ -204,18 +189,11 @@
         app:drawableStartCompat="@drawable/ic_rate" />
 
       <TextView
-        android:id="@+id/telegram"
-        android:textAlignment="viewStart"
-        style="@style/MwmWidget.TextView.Item"
-        android:text="@string/telegram"
-        app:drawableStartCompat="@drawable/ic_telegram" />
-
-      <TextView
         android:id="@+id/github"
         android:textAlignment="viewStart"
         style="@style/MwmWidget.TextView.Item"
         android:text="@string/github"
-        app:drawableStartCompat="@drawable/ic_github" />
+        app:drawableStartCompat="@drawable/ic_open_in" />
 
       <TextView
         android:id="@+id/web"
@@ -230,41 +208,6 @@
         style="@style/MwmWidget.TextView.Item"
         android:text="@string/email"
         app:drawableStartCompat="@drawable/ic_email" />
-
-      <TextView
-        android:id="@+id/matrix"
-        android:textAlignment="viewStart"
-        style="@style/MwmWidget.TextView.Item"
-        android:text="@string/matrix"
-        app:drawableStartCompat="@drawable/ic_matrix" />
-
-      <TextView
-        android:id="@+id/mastodon"
-        android:textAlignment="viewStart"
-        style="@style/MwmWidget.TextView.Item"
-        android:text="@string/mastodon"
-        app:drawableStartCompat="@drawable/ic_mastodon" />
-
-      <TextView
-        android:id="@+id/facebook"
-        android:textAlignment="viewStart"
-        style="@style/MwmWidget.TextView.Item"
-        android:text="@string/facebook"
-        app:drawableStartCompat="@drawable/ic_facebook" />
-
-      <TextView
-        android:id="@+id/twitter"
-        android:textAlignment="viewStart"
-        style="@style/MwmWidget.TextView.Item"
-        android:text="@string/twitter"
-        app:drawableStartCompat="@drawable/ic_twitterx" />
-
-      <TextView
-        android:id="@+id/instagram"
-        android:textAlignment="viewStart"
-        style="@style/MwmWidget.TextView.Item"
-        android:text="@string/instagram"
-        app:drawableStartCompat="@drawable/ic_instagram" />
 
       <TextView
         android:id="@+id/openstreetmap"

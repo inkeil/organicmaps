@@ -39,7 +39,6 @@ import app.organicmaps.BuildConfig;
 import app.organicmaps.MwmActivity;
 import app.organicmaps.R;
 import app.organicmaps.sdk.routing.FollowTrackResult;
-import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.Constants;
 import app.organicmaps.sdk.util.Distance;
 import app.organicmaps.sdk.util.concurrency.UiThread;
@@ -243,20 +242,6 @@ public class Utils
 
     // Check that an app exists to open URL
     return intent.resolveActivity(context.getPackageManager()) != null;
-  }
-
-  public static void showFacebookPage(Activity activity)
-  {
-    try
-    {
-      // Exception is thrown if we don't have installed Facebook application.
-      getPackageInfo(activity.getPackageManager(), Constants.Package.FB_PACKAGE, 0);
-      activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Constants.Url.FB_OM_COMMUNITY_NATIVE)));
-    }
-    catch (final Exception e)
-    {
-      activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Constants.Url.FB_OM_COMMUNITY_HTTP)));
-    }
   }
 
   public static void openUrl(@NonNull Context context, @Nullable String url)
@@ -519,18 +504,5 @@ public class Utils
     // Add elapsed time on the timeline so arrival clocks account for daylight-saving transitions.
     final Date arrival = Date.from(Instant.now().plusSeconds(seconds));
     return android.text.format.DateFormat.getTimeFormat(context).format(arrival);
-  }
-
-  @NonNull
-  public static String getDonateUrl(@NonNull Context context)
-  {
-    // The same l11n logic as in Framework::GetDonateUrl()
-
-    final String url = Config.getDonateUrl();
-    // Enable donations by default if not Google or Huawei. Replace organicmaps.app/donate/ with localized page.
-    if ((url.isEmpty() && !BuildConfig.FLAVOR.equals("google") && !BuildConfig.FLAVOR.equals("huawei"))
-        || url.endsWith("organicmaps.app/donate/"))
-      return context.getString(R.string.translated_om_site_url) + "donate/";
-    return url;
   }
 }

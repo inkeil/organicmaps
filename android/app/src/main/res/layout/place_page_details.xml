@@ -74,8 +74,8 @@
   <androidx.fragment.app.FragmentContainerView
       android:id="@+id/place_page_products_fragment"
       android:layout_width="match_parent"
-      android:layout_height="wrap_content"
-      tools:layout="@layout/place_page_products_fragment" />
+      android:layout_height="0dp"
+      android:visibility="gone" />
 
   <include
     layout="@layout/place_page_fat_shadow"

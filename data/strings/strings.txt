@@ -47440,6 +47440,30 @@ en = Which tracks have I saved?
 zh-Hans = 我收藏了哪些轨迹？
 zh-Hant = 我收藏了哪些軌跡？
 
+[agent_prompt_pace]
+tags = android-app
+en = Plan my hiking pace along this track
+zh-Hans = 帮我规划这条轨迹的徒步节奏
+zh-Hant = 幫我規劃這條軌跡的徒步節奏
+
+[agent_local_climb]
+tags = android-app
+en = Most ascent over %1$.0f m: km %2$.2f–%3$.2f, gaining %4$.0f m
+zh-Hans = 爬升最多的 %1$.0f 米：第 %2$.2f–%3$.2f 公里，累计爬升 %4$.0f 米
+zh-Hant = 爬升最多的 %1$.0f 公尺：第 %2$.2f–%3$.2f 公里，累計爬升 %4$.0f 公尺
+
+[agent_local_pace]
+tags = android-app
+en = Hiking estimate at 4 km/h on level ground: %1$d min walking + %2$d min resting
+zh-Hans = 按平路每小时 4 公里估算：行走 %1$d 分钟，休息 %2$d 分钟
+zh-Hant = 按平路每小時 4 公里估算：行走 %1$d 分鐘，休息 %2$d 分鐘
+
+[agent_climb_missing]
+tags = android-app
+en = No elevation profile · timing uses distance only
+zh-Hans = 缺少海拔数据，用时仅按距离估算
+zh-Hant = 缺少海拔資料，用時僅按距離估算
+
 [agent_history_title]
 tags = android-app
 en = Chat history

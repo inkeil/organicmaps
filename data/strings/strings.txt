@@ -47476,6 +47476,30 @@ en = Which tracks have I saved?
 zh-Hans = 我收藏了哪些轨迹？
 zh-Hant = 我收藏了哪些軌跡？
 
+[agent_prompt_weekend]
+tags = android-app
+en = Which hikes near this point fit this weekend?
+zh-Hans = 这个地点附近，周末适合走哪条线？
+zh-Hant = 這個地點附近，週末適合走哪條路線？
+
+[agent_prompt_climb]
+tags = android-app
+en = Which kilometer gains the most elevation?
+zh-Hans = 这条轨迹哪一公里爬升最多？
+zh-Hant = 這條軌跡哪一公里爬升最多？
+
+[weather_ask_day]
+tags = android-app
+en = Ask about this day's weather
+zh-Hans = 问助手这天的天气
+zh-Hant = 詢問助手這天的天氣
+
+[agent_prompt_forecast_date]
+tags = android-app
+en = What are the rain chance, wind gusts and sunset time here on %s?
+zh-Hans = %s 这里的降水概率、阵风和日落时间怎么样？
+zh-Hant = %s 這裡的降水機率、陣風和日落時間如何？
+
 [agent_prompt_pace]
 tags = android-app
 en = Plan my hiking pace along this track

@@ -103,10 +103,8 @@ public final class WeatherFragment extends Fragment
     if (object instanceof Track selected)
     {
       // Capture a small snapshot before closing the place page releases the native track selection.
-      double[] samples = selected.getForecastPoints();
+      double[] samples = offlineSamples(selected);
       ElevationInfo profile = samples.length >= 12 ? selected.getElevationInfo() : null;
-      for (int i = 12; i + 3 < samples.length; i += 4)
-        samples[i + 2] = altitudeAt(profile, samples[i + 3]);
       args.putDoubleArray("samples", samples);
       args.putBoolean("relation", selected.isRelationTrack());
       double distance = profile == null ? -1 : selected.getElevationActivePointDistance();
@@ -272,6 +270,18 @@ public final class WeatherFragment extends Fragment
     if (cursor != null)
       stops.add(
           new Forecast.Stop(R.string.weather_cursor, new Forecast.Point(cursor[0], cursor[1], cursor[2]), cursor[3]));
+  }
+
+  static double[] offlineSamples(Track track)
+  {
+    double[] samples = track.getForecastPoints();
+    if (samples.length > 12)
+    {
+      var profile = track.getElevationInfo();
+      for (int i = 12; i + 3 < samples.length; i += 4)
+        samples[i + 2] = altitudeAt(profile, samples[i + 3]);
+    }
+    return samples;
   }
 
   private static double altitudeAt(ElevationInfo profile, double distance)

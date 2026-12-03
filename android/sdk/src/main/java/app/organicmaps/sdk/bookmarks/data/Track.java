@@ -138,6 +138,16 @@ public final class Track extends MapObject
     return nativeGetDescription(mId);
   }
 
+  @androidx.annotation.MainThread
+  public double[] getOfflineBounds()
+  {
+    return nativeOfflineBounds(mId);
+  }
+
+  private static native double[] nativeOfflineBounds(long id);
+  @androidx.annotation.WorkerThread
+  public static native String[] nativeResolveOfflineMaps(double[] bounds);
+
   /**
    * Start, highest measured vertex, finish and intermediate points as latitude, longitude, altitude and distance.
    * The peak distance and unknown altitudes are NaN when unavailable.

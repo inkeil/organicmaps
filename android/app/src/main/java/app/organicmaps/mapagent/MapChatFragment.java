@@ -76,6 +76,11 @@ public final class MapChatFragment extends Fragment
                                                         });
     v.findViewById(R.id.chat_more).setOnClickListener(anchor -> {
       PopupMenu menu = new PopupMenu(requireContext(), anchor);
+      if (!model.archiveOnly() && scope.trackId() >= 0)
+        menu.getMenu().add(R.string.pack_open).setOnMenuItemClickListener(item -> {
+          openPack(false);
+          return true;
+        });
       if (!model.archiveOnly())
         menu.getMenu().add(R.string.agent_local_tools).setOnMenuItemClickListener(item -> {
           MapAssistantSheet sheet = new MapAssistantSheet();
@@ -139,13 +144,23 @@ public final class MapChatFragment extends Fragment
       updateSend();
     });
     updateContext(v);
-    View show = v.findViewById(R.id.chat_show);
+    Button show = v.findViewById(R.id.chat_show);
     model.receipt().observe(getViewLifecycleOwner(), text -> {
       show.setVisibility(text == null || text.isEmpty() || model.archiveOnly() ? View.GONE : View.VISIBLE);
+      boolean offline = false;
+      if (text != null && !text.isEmpty())
+        try { offline = "offline_pack".equals(new JSONObject(text).optString("type")); }
+        catch (JSONException ignored) { /* Older receipt. */ }
+      show.setText(offline ? R.string.pack_open : R.string.search_show_on_map);
       show.setOnClickListener(b -> {
         try
         {
           JSONObject r = new JSONObject(text);
+          if ("offline_pack".equals(r.optString("type")))
+          {
+            openPack(false);
+            return;
+          }
           boolean group = r.getString("type").equals("track_group");
           String ref = r.getString("reference");
           long id = group ? BookmarkManager.nativeFindImportedGpx(ref) : BookmarkManager.nativeFindWaypointRequest(ref);
@@ -259,8 +274,36 @@ public final class MapChatFragment extends Fragment
     });
   }
 
+  static boolean isPackCommand(String text)
+  {
+    String command = text.trim().toLowerCase(Locale.ROOT).replaceAll("[\\s，,。！!.]+", "");
+    return command.matches("(?:请|請)?(?:帮我|幫我)?(?:把|将|將)?(?:这条|這條|当前|當前)?(?:轨迹|軌跡|线路|線路|路线|路線|线|線)?"
+        + "(?:相关|相關)?的?(?:离线|離線)(?:资料|資料|数据|數據)(?:都|全部|全)?(?:缓存|快取|緩存|下载|下載|准备|準備)好?")
+        || command.matches("(?:请|請)?(?:帮我|幫我)?(?:缓存|快取|緩存|下载|下載|准备|準備)(?:好)?(?:这条|這條)?(?:轨迹|軌跡|路线|路線|线|線)?的?(?:离线|離線)(?:资料|資料|数据|數據)")
+        || command.equals("prepareofflinedata") || command.equals("cachethistrackoffline");
+  }
+
+  private boolean openPack(boolean start)
+  {
+    var track = MapAgentTools.selectedTrack(scope);
+    if (track == null)
+    {
+      Toast.makeText(requireContext(), R.string.agent_reselect, Toast.LENGTH_LONG).show();
+      return false;
+    }
+    app.organicmaps.weather.OfflineTrackDialog.open(getParentFragmentManager(), track, start);
+    return true;
+  }
+
   private void submit(String question)
   {
+    if (!model.pending() && !model.archiveOnly() && isPackCommand(question))
+    {
+      boolean opened = openPack(true);
+      model.offlineMessage(question, opened ? R.string.pack_chat_started : R.string.agent_reselect);
+      input.setText("");
+      return;
+    }
     if (MapGateway.load(requireContext()) == null)
     {
       if (!question.equals(input.getText().toString()))

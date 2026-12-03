@@ -251,8 +251,20 @@ public final class MapChatModel extends AndroidViewModel
     String tools = "手机地图工具提示：推荐附近徒步路线时用 search_online_tracks。"
                  + "从所选点或地图中心出发用 nearby:selected，仅在用户要求从本人位置出发时用 nearby:gps。"
                  + "按实际里程、爬升和周末天气比较；车程、路况或海拔缺失时说明未知。"
+                 + "查所选轨迹的离线资料或用户要求缓存时用 search_tracks，query 为 offline:selected。按返回状态说明，用户可点准备按钮。没有官方公告证据时不能断言登山口开放。 "
                  + "轨迹爬升和分段节奏用 get_map_context，指定日期的天气用 get_weather_forecast。";
     return tools.length() + 2 + question.length() <= 6000 ? tools + "\n\n" + question : question;
+  }
+
+  void offlineMessage(String question, int reply)
+  {
+    if (pending() || running || archiveOnly)
+      return;
+    append(true, question);
+    append(false, getApplication().getString(reply));
+    state.set("receipt", "");
+    state.set("draft", "");
+    persist();
   }
 
   void send(MapToolContext scope, String question)

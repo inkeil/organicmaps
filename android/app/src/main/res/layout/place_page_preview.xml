@@ -217,6 +217,13 @@
   </LinearLayout>
 
   <include layout="@layout/place_page_outdoor_actions" />
+  <com.google.android.material.button.MaterialButton
+    android:id="@+id/track_offline_pack"
+    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginHorizontal="12dp" android:minHeight="48dp"
+    android:text="@string/pack_open" android:textAllCaps="false" android:visibility="gone"
+    app:icon="@drawable/ic_download" app:iconGravity="textStart" />
 
   <LinearLayout
     android:id="@+id/category_container"

@@ -748,6 +748,12 @@ public class PlacePageView extends Fragment implements View.OnClickListener, Vie
     Button weather = requireView().findViewById(R.id.place_page_weather);
     weather.setText(mMapObject.isTrack() ? R.string.weather_track : R.string.weather_here);
     weather.setOnClickListener(v -> ((MwmActivity) requireActivity()).showWeather(mMapObject));
+    View pack = requireView().findViewById(R.id.track_offline_pack);
+    UiUtils.showIf(mMapObject instanceof Track && !mMapObject.isTrackRecording(), pack);
+    pack.setOnClickListener(v -> {
+      if (mMapObject instanceof Track track)
+        app.organicmaps.weather.OfflineTrackDialog.open(getParentFragmentManager(), track, false);
+    });
     updateTrackView();
     updateTrackRecordingView();
   }

@@ -40,6 +40,21 @@ public class MapAgentToolsTest
   }
 
   @Test
+  public void localCacheCommandWorksOfflineAndDoesNotInterceptQuestionsOrNegations() throws Exception
+  {
+    assertTrue(MapChatFragment.isPackCommand("把这条线相关的离线资料都缓存好"));
+    assertTrue(MapChatFragment.isPackCommand("帮我准备这条轨迹的离线资料。"));
+    assertTrue(MapChatFragment.isPackCommand("Prepare offline data"));
+    assertFalse(MapChatFragment.isPackCommand("不用缓存这条线的离线资料"));
+    assertFalse(MapChatFragment.isPackCommand("如何缓存离线资料？"));
+    assertEquals("reselect_saved_track",
+                 call(point, "get_track_offline_status", new JSONObject(), null).getString("error"));
+    assertEquals(
+        "reselect_saved_track",
+        call(point, "search_tracks", new JSONObject().put("query", "offline:selected"), null).getString("error"));
+  }
+
+  @Test
   public void capturedContextAndAttachmentMatchAdvertisedTools() throws Exception
   {
     var file = new MapAgentTools.Attachment("session-file", Uri.parse("content://test/ridge.gpx"));
@@ -55,7 +70,7 @@ public class MapAgentToolsTest
     for (int i = 0; i < definitions.length(); ++i)
       tools.add(definitions.getJSONObject(i).getJSONObject("function").getString("name"));
     assertEquals(Set.of("get_map_context", "add_waypoint", "import_track", "search_tracks", "get_weather_forecast",
-                        "search_online_tracks", "import_online_track"),
+                        "search_online_tracks", "import_online_track", "get_track_offline_status"),
                  tools);
   }
 

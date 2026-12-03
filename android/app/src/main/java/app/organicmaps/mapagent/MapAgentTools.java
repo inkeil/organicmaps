@@ -93,7 +93,18 @@ public final class MapAgentTools
         OnlineTracks.call(context, name, args, done);
         return;
       case "import_online_track": OnlineTracks.call(context, name, args, done); return;
-      case "search_tracks": TrackQueries.search(args, done); return;
+      case "get_track_offline_status":
+        if (args.length() != 0)
+          done.accept(error("invalid_arguments"));
+        else
+          inspectOffline(context, scope, done);
+        return;
+      case "search_tracks":
+        if (args.length() == 1 && "offline:selected".equals(args.opt("query")))
+          inspectOffline(context, scope, done);
+        else
+          TrackQueries.search(args, done);
+        return;
       case "get_weather_forecast": TrackQueries.weather(context, scope, args, done); return;
       case "add_waypoint":
         done.accept(add(context, scope, callId, args, BookmarkManager::nativeAddWaypointOnce));
@@ -118,6 +129,25 @@ public final class MapAgentTools
     {
       done.accept(error("invalid_arguments"));
     }
+  }
+
+  static app.organicmaps.sdk.bookmarks.data.Track selectedTrack(MapToolContext scope)
+  {
+    if (scope.trackId() < 0 || scope.staleTrack())
+      return null;
+    var bm = BookmarkManager.INSTANCE;
+    if (bm.isAsyncBookmarksLoadingInProgress() || !bm.hasTrack(scope.trackId()))
+      return null;
+    return bm.getTrack(scope.trackId());
+  }
+
+  private static void inspectOffline(Context context, MapToolContext scope, Consumer<JSONObject> done)
+  {
+    var track = selectedTrack(scope);
+    if (track == null)
+      done.accept(error("reselect_saved_track"));
+    else
+      app.organicmaps.weather.OfflineTrackDialog.inspect(context.getApplicationContext(), track, done);
   }
 
   static JSONObject add(Context context, MapToolContext scope, String callId, JSONObject args, Writer writer)

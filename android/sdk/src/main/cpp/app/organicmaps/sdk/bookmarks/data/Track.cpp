@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <limits>
+#include <set>
 
 namespace
 {
@@ -108,6 +109,70 @@ extern "C"
 JNIEXPORT jstring Java_app_organicmaps_sdk_bookmarks_data_Track_nativeGetDescription(JNIEnv * env, jclass, jlong id)
 {
   return jni::ToJavaString(env, frm()->GetBookmarkManager().GetTrack(static_cast<kml::TrackId>(id))->GetDescription());
+}
+
+// Copy a compact footprint while the track is selected. Each component is independent:
+// a break in a GPX must not pull in maps between its endpoints.
+JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_bookmarks_data_Track_nativeOfflineBounds(JNIEnv * env, jclass, jlong id)
+{
+  std::vector<double> bounds;
+  auto const * track = frm()->GetBookmarkManager().GetTrack(id);
+  auto const flush = [&](m2::RectD rect)
+  {
+    rect.Inflate(0.001, 0.001);  // Include the edges of the trail, including a point exactly on a border.
+    rect = mercator::WrapRectX(rect);
+    bounds.insert(bounds.end(), {rect.minX(), rect.minY(), rect.maxX(), rect.maxY()});
+  };
+  if (track)
+    for (auto const & line : track->GetData().m_geometry.m_lines)
+    {
+      if (line.empty())
+        continue;
+      auto previous = line.front().GetPoint();
+      m2::RectD rect(previous, previous);
+      for (auto const & vertex : line)
+      {
+        auto const next = mercator::NearestWorldCopy(vertex.GetPoint(), previous.x);
+        auto const delta = next - previous;
+        // Even sparsely recorded sections get a corridor, instead of a rectangle enclosing the whole trip.
+        int const steps =
+            std::max(1, static_cast<int>(std::ceil(std::max(std::abs(delta.x), std::abs(delta.y)) / 0.05)));
+        for (int i = 1; i <= steps; ++i)
+        {
+          auto const point = previous + delta * (static_cast<double>(i) / steps);
+          if (rect.SizeX() > 0.05 || rect.SizeY() > 0.05)
+          {
+            flush(rect);
+            auto const last = previous + delta * (static_cast<double>(i - 1) / steps);
+            rect = m2::RectD(last, last);
+          }
+          rect.Add(point);
+        }
+        previous = next;
+      }
+      flush(rect);
+    }
+  auto result = env->NewDoubleArray(bounds.size());
+  if (!bounds.empty())
+    env->SetDoubleArrayRegion(result, 0, bounds.size(), bounds.data());
+  return result;
+}
+
+// CountryInfoGetter is thread-safe; detailed polygon intersections run off the UI thread.
+JNIEXPORT jobjectArray Java_app_organicmaps_sdk_bookmarks_data_Track_nativeResolveOfflineMaps(JNIEnv * env, jclass,
+                                                                                              jdoubleArray footprint)
+{
+  std::vector<double> bounds(env->GetArrayLength(footprint));
+  if (!bounds.empty())
+    env->GetDoubleArrayRegion(footprint, 0, bounds.size(), bounds.data());
+  std::set<std::string> ids;
+  for (size_t i = 0; i + 3 < bounds.size(); i += 4)
+  {
+    auto const regions =
+        frm()->GetRegionsCountryIdByRect({bounds[i], bounds[i + 1], bounds[i + 2], bounds[i + 3]}, false);
+    ids.insert(regions.begin(), regions.end());
+  }
+  return jni::ToJavaStringArray(env, ids);
 }
 
 JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_bookmarks_data_Track_nativeGetForecastPoints(JNIEnv * env, jclass,

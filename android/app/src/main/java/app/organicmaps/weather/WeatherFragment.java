@@ -46,6 +46,8 @@ public final class WeatherFragment extends Fragment
   private LinearLayout panel;
   private TextView heading;
   private Button retarget;
+  private AlertDialog dayPicker;
+  private boolean reopenDayPicker;
   private ForecastMarkers markers;
   private WeatherStore store;
   private ExecutorService io;
@@ -186,6 +188,7 @@ public final class WeatherFragment extends Fragment
     firstOpen = saved == null;
     if (saved != null)
     {
+      reopenDayPicker = saved.getBoolean("dayPickerOpen");
       selectedLabel = saved.getInt("selected");
       watchTrack = saved.getBoolean("watchTrack");
       departure = saved.getLong("departure");
@@ -334,6 +337,7 @@ public final class WeatherFragment extends Fragment
     b.putString("title", title);
     b.putInt("selected", selectedLabel);
     b.putBoolean("watchTrack", watchTrack);
+    b.putBoolean("dayPickerOpen", reopenDayPicker || dayPicker != null && dayPicker.isShowing());
     if (!track && !stops.isEmpty())
     {
       Forecast.Point p = stops.get(0).point();
@@ -347,6 +351,11 @@ public final class WeatherFragment extends Fragment
   public void onDestroyView()
   {
     cancelLoad();
+    if (dayPicker != null)
+    {
+      dayPicker.dismiss();
+      dayPicker = null;
+    }
     io.shutdownNow();
     markers.clear();
     if (mapCenter)
@@ -524,10 +533,13 @@ public final class WeatherFragment extends Fragment
     Forecast shown = renderStop(stop, viewTime);
     Forecast calendar = start == null ? shown : start;
     if (calendar != null)
-      addDayPicker(panel, calendar, viewTime, track, day -> {
-        departure = !track && day.equals(calendar.localDate(now)) ? 0 : onDate(viewTime, day, calendar.zone);
-        render();
-      });
+      addDayPicker(panel, calendar, viewTime, track ? (start == null ? stop.label() : R.string.weather_start) : 0,
+                   location, day -> {
+                     departure = !track && day.equals(calendar.localDate(Instant.now().getEpochSecond()))
+                                   ? 0
+                                   : onDate(viewTime, day, calendar.zone);
+                     render();
+                   });
     if (track)
     {
       panel.addView(
@@ -716,52 +728,25 @@ public final class WeatherFragment extends Fragment
     return getString(R.string.weather_day_range, number(day.low()), number(day.high()), number(day.rain()));
   }
 
-  private void addDayPicker(LinearLayout parent, Forecast f, long time, boolean trackStart,
+  private void addDayPicker(LinearLayout parent, Forecast forecast, long time, int stopLabel, String location,
                             Consumer<LocalDate> selectDay)
   {
-    List<Forecast.Day> days = f.availableDays(Instant.now().getEpochSecond());
-    if (days.isEmpty())
+    int count = forecast.availableDays(Instant.now().getEpochSecond()).size();
+    if (count == 0)
       return;
-    String title = getString(R.string.weather_days, days.size());
-    if (trackStart)
-      title = getString(R.string.weather_start) + " · " + title;
-    final String heading = title;
-    Button pick = button(heading, () -> {
-      DateTimeFormatter format = DateTimeFormatter.ofPattern("EEE MM-dd", Locale.getDefault());
-      String[] labels = new String[days.size()];
-      int selected = -1;
-      for (int i = 0; i < days.size(); ++i)
-      {
-        Forecast.Day day = days.get(i);
-        String condition = day.code() < 0 ? "" : " · " + getString(WeatherSymbol.label(day.code()));
-        labels[i] = format.format(day.date()) + condition + "\n" + daySummary(day);
-        if (day.date().equals(f.localDate(time)))
-          selected = i;
-      }
-      ArrayAdapter<String> adapter =
-          new ArrayAdapter<>(requireContext(), android.R.layout.select_dialog_singlechoice, labels) {
-            @Override
-            public View getView(int position, View convertView, ViewGroup group)
-            {
-              TextView row = (TextView) super.getView(position, convertView, group);
-              row.setSingleLine(false);
-              WeatherSymbol symbol = new WeatherSymbol(days.get(position).code(), true, ink, surface);
-              symbol.setBounds(0, 0, dp(30), dp(30));
-              row.setCompoundDrawablesRelative(symbol, null, null, null);
-              row.setCompoundDrawablePadding(dp(8));
-              return row;
-            }
-          };
-      new AlertDialog.Builder(requireContext())
-          .setTitle(heading)
-          .setSingleChoiceItems(adapter, selected,
-                                (dialog, index) -> {
-                                  dialog.dismiss();
-                                  selectDay.accept(days.get(index).date());
-                                })
-          .setNegativeButton(android.R.string.cancel, null)
-          .show();
-    });
+    String title = getString(R.string.weather_days, count);
+    String place = stopLabel == 0 ? location : location + " · " + getString(stopLabel);
+    Runnable open = () ->
+    {
+      if (dayPicker == null || !dayPicker.isShowing())
+        dayPicker = WeatherDayPicker.show(requireContext(), forecast, time, place, selectDay);
+    };
+    Button pick = button(stopLabel == 0 ? title : getString(stopLabel) + " · " + title, open);
+    if (reopenDayPicker)
+    {
+      reopenDayPicker = false;
+      open.run();
+    }
     pick.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_right_thin, 0);
     androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
         pick, android.content.res.ColorStateList.valueOf(pick.getCurrentTextColor()));
@@ -902,7 +887,7 @@ public final class WeatherFragment extends Fragment
     return epoch == 0 ? "—" : DateTimeFormatter.ofPattern("HH:mm").withZone(zone).format(Instant.ofEpochSecond(epoch));
   }
 
-  private static String stamp(long epoch, ZoneId zone)
+  static String stamp(long epoch, ZoneId zone)
   {
     return DateTimeFormatter.ofPattern("MM-dd HH:mm z", Locale.getDefault())
         .withZone(zone)

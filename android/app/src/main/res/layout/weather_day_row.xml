@@ -1,0 +1,34 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+  android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+    <FrameLayout android:layout_width="39dp" android:layout_height="42dp" android:layout_marginEnd="8dp">
+      <ImageView android:id="@+id/weather_day_symbol" android:layout_width="34dp" android:layout_height="34dp"
+        android:layout_gravity="start|center_vertical" android:importantForAccessibility="no" />
+      <ImageView android:id="@+id/weather_day_checked" android:layout_width="15dp" android:layout_height="15dp"
+        android:layout_gravity="end|bottom" android:background="@drawable/weather_card_bg"
+        android:src="@drawable/ic_check" android:tint="@color/weather_accent" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+      android:orientation="vertical">
+      <TextView android:id="@+id/weather_day_date" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/weather_ink" android:textSize="16sp" android:textStyle="bold" />
+      <TextView android:id="@+id/weather_day_condition" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/weather_muted" android:textSize="14sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end"
+      android:layout_marginStart="4dp" android:orientation="vertical">
+      <TextView android:id="@+id/weather_day_temperatures" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="@color/weather_ink" android:textSize="17sp" android:textStyle="bold" />
+      <TextView android:id="@+id/weather_day_sunset" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:maxWidth="130dp" android:gravity="end" android:textColor="@color/weather_muted" android:textSize="13sp" />
+    </LinearLayout>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/weather_day_details" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginTop="5dp" android:gravity="center_vertical" android:baselineAligned="false">
+    <TextView android:id="@+id/weather_day_rain" android:layout_width="0dp" android:layout_weight="1"
+      android:layout_height="wrap_content" android:textColor="@color/weather_muted" android:textSize="14sp" />
+    <TextView android:id="@+id/weather_day_gust" android:layout_width="0dp" android:layout_weight="1" android:gravity="end"
+      android:layout_height="wrap_content" android:textColor="@color/weather_muted" android:textSize="14sp" />
+  </LinearLayout>
+</LinearLayout>

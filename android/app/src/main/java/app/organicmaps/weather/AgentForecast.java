@@ -74,15 +74,11 @@ public final class AgentForecast
         d.put("sunrise", Instant.ofEpochSecond(day.rise()).atZone(f.zone).toOffsetDateTime().toString());
       if (day.set() > 0)
         d.put("sunset", Instant.ofEpochSecond(day.set()).atZone(f.zone).toOffsetDateTime().toString());
-      double gust = Double.NEGATIVE_INFINITY;
+      number(d, "max_gust_kmh", day.maxGust());
       JSONArray hours = new JSONArray();
-      for (int i = day.firstHour(); i < day.endHour(); ++i)
+      for (int i = day.firstHour(); wanted != null && i < day.endHour(); ++i)
       {
         Forecast.Hour h = f.hours[i];
-        if (Double.isFinite(h.gust()))
-          gust = Math.max(gust, h.gust());
-        if (wanted == null)
-          continue;
         JSONObject sample =
             new JSONObject().put("time", Instant.ofEpochSecond(h.time()).atZone(f.zone).toOffsetDateTime().toString());
         number(sample, "temperature_c", h.temperature());
@@ -92,7 +88,6 @@ public final class AgentForecast
           sample.put("wmo_code", h.code());
         hours.put(sample);
       }
-      number(d, "max_gust_kmh", gust);
       if (wanted != null)
         d.put("hours", hours);
       days.put(d);

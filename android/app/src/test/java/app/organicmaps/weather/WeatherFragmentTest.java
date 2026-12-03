@@ -104,12 +104,25 @@ public class WeatherFragmentTest
     AlertDialog picker = (AlertDialog) ShadowDialog.getLatestDialog();
     ListView list = picker.getListView();
     assertEquals(16, list.getCount());
-    TextView last = (TextView) list.getAdapter().getView(15, null, list);
-    assertTrue(last.getText().toString().contains(host.getString(R.string.weather_storm)));
-    assertNotNull(last.getCompoundDrawablesRelative()[0]);
+    assertTrue(list.isItemChecked(0));
+    View first = list.getAdapter().getView(0, null, list);
+    assertEquals(View.VISIBLE, first.findViewById(R.id.weather_day_checked).getVisibility());
+    View last = list.getAdapter().getView(15, first, list);
+    assertEquals(View.GONE, last.findViewById(R.id.weather_day_checked).getVisibility());
+    assertNotNull(find(last, host.getString(R.string.weather_storm)));
+    assertNotNull(((android.widget.ImageView) last.findViewById(R.id.weather_day_symbol)).getDrawable());
+    assertTrue(((TextView) last.findViewById(R.id.weather_day_gust))
+                   .getText()
+                   .toString()
+                   .contains(host.getString(R.string.weather_daily_gust, "15")));
     list.performItemClick(last, 15, list.getItemIdAtPosition(15));
     assertFalse(picker.isShowing());
     assertDaylight("06:15", "18:00");
+    find(frame, label).performClick();
+    AlertDialog reopened = (AlertDialog) ShadowDialog.getLatestDialog();
+    assertTrue(reopened.getListView().isItemChecked(15));
+    reopened.findViewById(R.id.weather_days_close).performClick();
+    assertFalse(reopened.isShowing());
   }
 
   @Test
@@ -320,6 +333,90 @@ public class WeatherFragmentTest
           crop.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
         }
     }
+  }
+
+  @Test
+  @Config(qualifiers = "zh-rCN-w360dp-h780dp-xhdpi")
+  @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+  public void dailyDialogShowsComparableRowsAndMissingValues() throws Exception
+  {
+    JSONObject fixture = forecast();
+    JSONObject d = fixture.getJSONObject("daily"), hours = fixture.getJSONObject("hourly");
+    int[] codes = {2, 0, 3, 61, 95, 3, 0};
+    for (int i = 0; i < codes.length; i++)
+    {
+      d.getJSONArray("weather_code").put(i, codes[i]);
+      d.getJSONArray("temperature_2m_min").put(i, 4 - i);
+      d.getJSONArray("temperature_2m_max").put(i, 16 - i);
+      d.getJSONArray("precipitation_probability_max").put(i, i * 13);
+      for (int h = i * 24; h < (i + 1) * 24; h++)
+        hours.getJSONArray("wind_gusts_10m").put(h, h % 24 == 18 ? 18 + i * 3 : 9);
+    }
+    int missing = 15;
+    d.getJSONArray("sunset").put(missing, 0);
+    d.getJSONArray("temperature_2m_max").put(missing, JSONObject.NULL);
+    d.getJSONArray("precipitation_probability_max").put(missing, JSONObject.NULL);
+    for (int i = missing * 24; i < (missing + 1) * 24; i++)
+      hours.getJSONArray("wind_gusts_10m").put(i, JSONObject.NULL);
+
+    Forecast f = new Forecast(fixture, System.currentTimeMillis(), 16);
+    long now = Instant.now().getEpochSecond();
+    java.util.concurrent.atomic.AtomicReference<LocalDate> selection =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    AlertDialog dialog = WeatherDayPicker.show(host, f, now, "华山 · 北峰", selection::set);
+    assertNotNull(dialog);
+    ListView list = dialog.getListView();
+    assertEquals("华山 · 北峰", ((TextView) dialog.findViewById(R.id.weather_days_place)).getText().toString());
+    View row = list.getAdapter().getView(0, null, list);
+    assertNotNull(find(row, host.getString(R.string.weather_day_today)));
+    assertTrue(((TextView) row.findViewById(R.id.weather_day_gust))
+                   .getText()
+                   .toString()
+                   .contains(host.getString(R.string.weather_daily_gust, "18")));
+    row = list.getAdapter().getView(1, row, list);
+    assertNotNull(find(row, host.getString(R.string.weather_day_tomorrow)));
+    row = list.getAdapter().getView(missing, row, list);
+    assertNotNull(find(row, host.getString(R.string.weather_daily_low, "15")));
+    assertEquals(View.GONE, row.findViewById(R.id.weather_day_details).getVisibility());
+
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    assertEquals(list.getWidth() - list.getPaddingLeft() - list.getPaddingRight(), list.getChildAt(0).getWidth());
+    String dir = System.getenv("MAP_CHAT_SCREENSHOTS");
+    if (dir != null)
+    {
+      View decor = dialog.getWindow().getDecorView();
+      var image = android.graphics.Bitmap.createBitmap(decor.getWidth(), decor.getHeight(),
+                                                       android.graphics.Bitmap.Config.ARGB_8888);
+      decor.draw(new android.graphics.Canvas(image));
+      try (var out = new java.io.FileOutputStream(new java.io.File(dir, "daily-picker.png")))
+      {
+        image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+      }
+    }
+    list.performItemClick(row, missing, list.getItemIdAtPosition(missing));
+    assertEquals(f.days[missing].date(), selection.get());
+  }
+
+  @Test
+  @Config(qualifiers = "zh-rCN-w320dp-h600dp-night-xhdpi")
+  public void narrowPickerSupportsLargeTypeAndShowsCacheTime() throws Exception
+  {
+    var config = new android.content.res.Configuration(host.getResources().getConfiguration());
+    config.fontScale = 1.6f;
+    var context = new android.view.ContextThemeWrapper(host, R.style.MwmTheme);
+    context.applyOverrideConfiguration(config);
+    long now = System.currentTimeMillis();
+    Forecast f = new Forecast(forecast(), now - 2 * WeatherStore.FRESH, 16);
+    AlertDialog picker = WeatherDayPicker.show(context, f, now / 1000, "华山", d -> {});
+    assertNotNull(picker);
+    assertEquals(View.VISIBLE, picker.findViewById(R.id.weather_days_cached).getVisibility());
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    View row = picker.getListView().getChildAt(0);
+    TextView date = row.findViewById(R.id.weather_day_date);
+    TextView temperature = row.findViewById(R.id.weather_day_temperatures);
+    assertTrue(date.getWidth() > 0 && temperature.getWidth() > 0);
+    assertTrue(((TextView) row.findViewById(R.id.weather_day_gust)).getLineCount() > 0);
+    picker.dismiss();
   }
 
   private TextView find(View v, String prefix)

@@ -27,8 +27,8 @@ final class Forecast
   record Hour(long time, double temperature, double rain, double gust, int code, boolean daylight)
   {
   }
-  record Day(LocalDate date, long rise, long set, double low, double high, double rain, int code, int firstHour,
-             int endHour)
+  record Day(LocalDate date, long rise, long set, double low, double high, double rain, double maxGust, int code,
+             int firstHour, int endHour)
   {
   }
 
@@ -67,6 +67,7 @@ final class Forecast
       int end = lowerBound(date.plusDays(1).atStartOfDay(zone).toEpochSecond());
       // Older cached responses have only sunrise and sunset. Their hourly data still supports a daily range.
       double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY, rain = Double.NEGATIVE_INFINITY;
+      double maxGust = Double.NaN;
       for (int j = first; j < end; ++j)
       {
         Hour hour = hours[j];
@@ -75,13 +76,15 @@ final class Forecast
           low = Math.min(low, hour.temperature());
           high = Math.max(high, hour.temperature());
         }
+        if (Double.isFinite(hour.gust()) && (!Double.isFinite(maxGust) || hour.gust() > maxGust))
+          maxGust = hour.gust();
         if (Double.isFinite(hour.rain()))
           rain = Math.max(rain, hour.rain());
       }
       JSONArray codes = d.optJSONArray("weather_code");
       days[i] = new Day(date, d.getJSONArray("sunrise").optLong(i, 0), d.getJSONArray("sunset").optLong(i, 0),
                         dailyNumber(d, "temperature_2m_min", i, low), dailyNumber(d, "temperature_2m_max", i, high),
-                        dailyNumber(d, "precipitation_probability_max", i, rain),
+                        dailyNumber(d, "precipitation_probability_max", i, rain), maxGust,
                         codes == null ? -1 : codes.optInt(i, -1), first, end);
     }
   }

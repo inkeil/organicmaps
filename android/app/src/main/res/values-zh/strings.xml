@@ -1083,4 +1083,16 @@
     <string name="agent_token">网关访问令牌</string>
     <string name="agent_keep_token">留空以保留当前令牌</string>
     <string name="agent_invalid_connection">请输入 HTTPS 地址和有效的网关令牌。</string>
+    <string name="pack_open">轨迹离线资料</string>
+    <string name="pack_prepare">准备离线资料</string>
+    <string name="pack_title">离线资料 · %s</string>
+    <string name="pack_checking">正在检查手机里的地图和预报…</string>
+    <string name="pack_maps">地图与可用地形 · %1$d/%2$d 个区域已就绪 · 剩余 %3$s</string>
+    <string name="pack_no_map">沿这条轨迹未找到可下载的地图区域。</string>
+    <string name="pack_weather">沿途天气 · %1$d/%2$d 个点可离线查看，其中 %3$d 个已在最近两小时更新</string>
+    <string name="pack_ready">沿途地图和预报已准备好，可离线使用。</string>
+    <string name="pack_pending">已提交准备任务，待下载的资料需要可用且符合设置的网络。</string>
+    <string name="pack_failed">有 %d 个地图区域下载失败，点「准备离线资料」可重试。</string>
+    <string name="pack_chat_started">正在为这条轨迹准备离线资料。面板会显示已下载的地图和已缓存的预报点。</string>
+    <string name="pack_relation">当前为公开路线，准备范围按地图中已载入的路段计算。</string>
 </resources>

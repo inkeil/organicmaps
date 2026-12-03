@@ -1083,4 +1083,16 @@
     <string name="agent_token">閘道存取權杖</string>
     <string name="agent_keep_token">留空以保留目前權杖</string>
     <string name="agent_invalid_connection">請輸入 HTTPS 位址及有效的閘道權杖。</string>
+    <string name="pack_open">軌跡離線資料</string>
+    <string name="pack_prepare">準備離線資料</string>
+    <string name="pack_title">離線資料 · %s</string>
+    <string name="pack_checking">正在檢查手機裡的地圖和預報…</string>
+    <string name="pack_maps">地圖與可用地形 · %1$d/%2$d 個區域已就緒 · 剩餘 %3$s</string>
+    <string name="pack_no_map">沿這條軌跡未找到可下載的地圖區域。</string>
+    <string name="pack_weather">沿途天氣 · %1$d/%2$d 個點可離線查看，其中 %3$d 個已在最近兩小時更新</string>
+    <string name="pack_ready">沿途地圖和預報已準備好，可離線使用。</string>
+    <string name="pack_pending">已提交準備工作，待下載的資料需要可用且符合設定的網路。</string>
+    <string name="pack_failed">有 %d 個地圖區域下載失敗，點「準備離線資料」可重試。</string>
+    <string name="pack_chat_started">正在為這條軌跡準備離線資料。面板會顯示已下載的地圖和已快取的預報點。</string>
+    <string name="pack_relation">目前為公開路線，準備範圍依地圖中已載入的路段計算。</string>
 </resources>

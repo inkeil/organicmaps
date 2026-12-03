@@ -1084,4 +1084,16 @@
     <string name="agent_token">Gateway access token</string>
     <string name="agent_keep_token">Leave empty to keep the current token</string>
     <string name="agent_invalid_connection">Enter an HTTPS address and a valid gateway token.</string>
+    <string name="pack_open">Track offline data</string>
+    <string name="pack_prepare">Prepare offline data</string>
+    <string name="pack_title">Offline data · %s</string>
+    <string name="pack_checking">Checking downloaded maps and forecasts…</string>
+    <string name="pack_maps">Maps and available terrain · %1$d of %2$d regions ready · %3$s remaining</string>
+    <string name="pack_no_map">No downloadable map region found for this track.</string>
+    <string name="pack_weather">Along-track weather · %1$d of %2$d points available offline, %3$d recently refreshed</string>
+    <string name="pack_ready">Offline maps and forecasts are ready.</string>
+    <string name="pack_pending">Preparation requested. Pending downloads need a permitted network.</string>
+    <string name="pack_failed">Download failed for %d map regions. Tap Prepare to retry.</string>
+    <string name="pack_chat_started">Opening offline preparation for this track. Its panel shows the actual map and forecast status.</string>
+    <string name="pack_relation">This includes the sections of the public route currently loaded on the map.</string>
 </resources>

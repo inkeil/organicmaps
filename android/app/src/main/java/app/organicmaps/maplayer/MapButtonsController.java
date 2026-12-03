@@ -33,7 +33,6 @@ import app.organicmaps.sdk.maplayer.traffic.TrafficManager;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.util.Config;
 import app.organicmaps.search.SearchPageViewModel;
-import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
 import app.organicmaps.util.WindowInsetUtils;
 import app.organicmaps.widget.menu.MyPositionButton;
@@ -106,7 +105,7 @@ public class MapButtonsController extends Fragment
     mInnerRightButtonsFrame = mFrame.findViewById(R.id.map_buttons_inner_right);
     mBottomButtonsFrame = mFrame.findViewById(R.id.map_buttons_bottom);
 
-    final FloatingActionButton helpButton = mFrame.findViewById(R.id.help_button);
+    final View chatButton = mFrame.findViewById(R.id.map_chat_button);
     final View zoomFrame = mFrame.findViewById(R.id.zoom_buttons_container);
     mFrame.findViewById(R.id.nav_zoom_in)
         .setOnClickListener((v) -> mMapButtonClickListener.onMapButtonClick(MapButtons.zoomIn));
@@ -125,8 +124,6 @@ public class MapButtonsController extends Fragment
       mToggleMapLayerButton.setOnClickListener(
           view -> mMapButtonClickListener.onMapButtonClick(MapButtons.toggleMapLayer));
       mToggleMapLayerButton.setVisibility(View.VISIBLE);
-      mFrame.findViewById(R.id.map_chat_button)
-          .setOnClickListener(view -> mMapButtonClickListener.onMapButtonClick(MapButtons.assistant));
       mFrame.findViewById(R.id.weather_button)
           .setOnClickListener(view -> mMapButtonClickListener.onMapButtonClick(MapButtons.weather));
     }
@@ -150,8 +147,8 @@ public class MapButtonsController extends Fragment
         }
       });
     }
-    if (helpButton != null)
-      helpButton.setOnClickListener((v) -> mMapButtonClickListener.onMapButtonClick(MapButtons.help));
+    if (chatButton != null)
+      chatButton.setOnClickListener(v -> mMapButtonClickListener.onMapButtonClick(MapButtons.assistant));
 
     mSearchWheel =
         new SearchWheel(mFrame,
@@ -173,8 +170,8 @@ public class MapButtonsController extends Fragment
       mButtonsMap.put(MapButtons.toggleMapLayer, mToggleMapLayerButton);
     if (menuButton != null)
       mButtonsMap.put(MapButtons.menu, menuButton);
-    if (helpButton != null)
-      mButtonsMap.put(MapButtons.help, helpButton);
+    if (chatButton != null)
+      mButtonsMap.put(MapButtons.assistant, chatButton);
     if (mTrackRecordingStatusButton != null)
       mButtonsMap.put(MapButtons.trackRecordingStatus, mTrackRecordingStatusButton);
     showButton(false, MapButtons.trackRecordingStatus);
@@ -198,8 +195,7 @@ public class MapButtonsController extends Fragment
     case zoom: UiUtils.showIf(show && Config.showZoomButtons(), buttonView); break;
     case toggleMapLayer:
       if (mToggleMapLayerButton != null)
-        UiUtils.showIf(show && !isInNavigationMode(), mToggleMapLayerButton, mFrame.findViewById(R.id.weather_button),
-                       mFrame.findViewById(R.id.map_chat_button));
+        UiUtils.showIf(show && !isInNavigationMode(), mToggleMapLayerButton, mFrame.findViewById(R.id.weather_button));
       break;
     case myPosition:
       if (mNavMyPosition != null)
@@ -207,6 +203,7 @@ public class MapButtonsController extends Fragment
       break;
     case search: mSearchWheel.show(show);
     case bookmarks:
+    case assistant:
     case menu: UiUtils.showIf(show, buttonView); break;
     case trackRecordingStatus:
       UiUtils.showIf(show, buttonView);
@@ -293,17 +290,6 @@ public class MapButtonsController extends Fragment
     BadgeUtils.attachBadgeDrawable(mBadgeDrawable, menuButton);
 
     updateMenuBadge(TrackRecorder.nativeIsTrackRecordingEnabled());
-  }
-
-  public void updateHelpButtonIcon()
-  {
-    final View view = mButtonsMap.get(MapButtons.help);
-    if (!(view instanceof FloatingActionButton helpButton))
-      return;
-
-    helpButton.setImageResource(app.organicmaps.branding.R.drawable.logo);
-    if (!ThemeUtils.isDarkTheme(requireContext()))
-      helpButton.getDrawable().setTintList(null);
   }
 
   public void updateLayerButton()
@@ -475,7 +461,6 @@ public class MapButtonsController extends Fragment
       mSearchWheel.onResume();
     updateMenuBadge();
     updateLayerButton();
-    updateHelpButtonIcon();
   }
 
   @Override
@@ -514,7 +499,6 @@ public class MapButtonsController extends Fragment
     search,
     bookmarks,
     menu,
-    help,
     trackRecordingStatus
   }
 

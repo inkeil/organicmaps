@@ -118,17 +118,50 @@ public class MapChatScreenTest
   }
 
   @Test
-  public void homeButtonIsLabeledBesideLayersAndOutsideSearch() throws Exception
+  public void chatIsFirstInPortraitMapToolbar() throws Exception
+  {
+    checkMapToolbar();
+  }
+
+  @Test
+  @Config(sdk = 33, qualifiers = "zh-rCN-w640dp-h360dp-land-night-xhdpi")
+  public void chatIsFirstInLandscapeMapToolbar() throws Exception
+  {
+    checkMapToolbar();
+  }
+
+  private void checkMapToolbar() throws Exception
+  {
+    Context ctx = new ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.MwmTheme);
+    LayoutInflater inflater = LayoutInflater.from(ctx);
+    View bottom = inflater.inflate(R.layout.map_buttons_bottom, null);
+    int width = Math.round(300 * ctx.getResources().getDisplayMetrics().density);
+    bottom.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                   View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    bottom.layout(0, 0, width, bottom.getMeasuredHeight());
+    Button chat = bottom.findViewById(R.id.map_chat_button);
+    assertEquals(ctx.getString(R.string.agent_chat_button), chat.getText());
+    assertEquals(ctx.getString(R.string.agent_title), chat.getContentDescription());
+    assertTrue(chat.isClickable());
+    assertNotNull(chat.getCompoundDrawablesRelative()[1]);
+    assertTrue(chat.getWidth() >= ctx.getResources().getDimensionPixelSize(R.dimen.map_button_size));
+    assertTrue(chat.getHeight() >= ctx.getResources().getDimensionPixelSize(R.dimen.map_button_size));
+    View search = bottom.findViewById(R.id.btn_search);
+    View bookmarks = bottom.findViewById(R.id.btn_bookmarks);
+    View menu = bottom.findViewById(R.id.menu_button);
+    assertTrue(chat.getRight() <= search.getLeft());
+    assertTrue(search.getRight() <= bookmarks.getLeft());
+    assertTrue(bookmarks.getRight() <= menu.getLeft());
+    assertNull(inflater.inflate(R.layout.map_buttons_layers, null).findViewById(R.id.map_chat_button));
+    snapshot(bottom, "chat-toolbar-" + ctx.getResources().getConfiguration().orientation);
+  }
+
+  @Test
+  public void mapWeatherButtonKeepsItsConditionColors() throws Exception
   {
     Context ctx = new ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.MwmTheme);
     View map = LayoutInflater.from(ctx).inflate(R.layout.map_buttons_layers, null);
     measure(map, 600, 260);
-    View layers = map.findViewById(R.id.layers_button);
-    Button chat = map.findViewById(R.id.map_chat_button);
-    assertEquals(ctx.getString(R.string.agent_title), chat.getText());
-    assertTrue(chat.isClickable());
-    assertTrue(chat.getLeft() >= layers.getRight());
-    assertTrue(chat.getHeight() >= 48 * ctx.getResources().getDisplayMetrics().density);
     var weather = (ImageView) map.findViewById(R.id.weather_button);
     assertNull(weather.getImageTintList());
     var icon = weather.getDrawable();

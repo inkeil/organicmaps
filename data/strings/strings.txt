@@ -47638,6 +47638,13 @@ en = Connection
 zh-Hans = 连接设置
 zh-Hant = 連線設定
 
+[agent_chat_button]
+comment = Short label on the map toolbar button that opens assistant chat
+tags = android-app
+en = Chat
+zh-Hans = 聊天
+zh-Hant = 聊天
+
 [agent_chat_hint]
 tags = android-app
 en = Ask about the map or a track

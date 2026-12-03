@@ -2,15 +2,20 @@
 # Installs one personal map assistant on Debian/Ubuntu. Argument is the public IPv4 or DNS name.
 set -euo pipefail
 umask 077
-[[ $EUID == 0 && $# == 1 ]] || { echo "Usage: sudo ./install.sh PUBLIC_HOST" >&2; exit 2; }
+[[ $EUID == 0 && ( $# == 1 || $# == 2 ) ]] || { echo "Usage: sudo ./install.sh PUBLIC_HOST [PORT]" >&2; exit 2; }
 host=$1
 [[ $host =~ ^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$ ]] || { echo "Invalid hostname"; exit 2; }
 src=$(cd "$(dirname "$0")" && pwd)
 app=/opt/organicmaps-assistant
 etc=/etc/organicmaps-assistant
 state=/var/lib/organicmaps-assistant
+port=${2-8443}
+if [[ $# == 1 && -f "$etc/listener.env" ]]; then
+  port=$(sed -n 's/^MAP_PORT=//p' "$etc/listener.env")
+fi
+[[ $port =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || { echo 'Invalid TCP port' >&2; exit 2; }
 deps=(ca-certificates curl openssl python3 python3-aiohttp)
-if ! command -v curl >/dev/null || ! command -v openssl >/dev/null || ! python3 -c 'import aiohttp' >/dev/null 2>&1; then
+if ! command -v curl >/dev/null || ! command -v openssl >/dev/null || ! /usr/bin/python3 -c 'import aiohttp' >/dev/null 2>&1; then
   apt-get update -qq
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${deps[@]}"
 fi
@@ -59,19 +64,26 @@ if [[ ! -e "$etc/tls.crt" ]]; then
   install -m 640 -g om-map-agent "$tmp/tls.key" "$etc/tls.key"
   install -m 644 "$tmp/tls.crt" "$etc/tls.crt"
 fi
+printf 'MAP_PORT=%s\n' "$port" > "$tmp/listener.env"
+install -m 600 "$tmp/listener.env" "$etc/listener.env"
 install -m 644 "$src/organicmaps-assistant.service" /etc/systemd/system/organicmaps-assistant.service
 systemctl daemon-reload
 systemctl enable organicmaps-assistant.service
 systemctl restart organicmaps-assistant.service
 for attempt in {1..10}; do
-  status=$(curl --noproxy '*' --cacert "$etc/tls.crt" --resolve "$host:8443:127.0.0.1" -so /dev/null -w '%{http_code}' \
-    --max-time 2 -X POST "https://$host:8443/v1/map/poll" || true)
+  status=$(curl --noproxy '*' --cacert "$etc/tls.crt" --connect-to "$host:$port:127.0.0.1:$port" -sS -o /dev/null \
+    -w '%{http_code}' --max-time 2 -d '' "https://$host:$port/v1/map/poll" 2>"$tmp/probe-error" || true)
   [[ $status == 401 ]] && break
   sleep 1
 done
-[[ $status == 401 ]] || { echo 'Listener check failed; inspect systemctl status organicmaps-assistant'; exit 1; }
+if [[ $status != 401 ]]; then
+  echo "Local HTTPS check on TCP $port returned ${status:-000} (expected 401)." >&2
+  cat "$tmp/probe-error" >&2
+  journalctl -u organicmaps-assistant.service -b -n 8 --no-pager -o cat >&2 || true
+  exit 1
+fi
 pin=$(openssl x509 -in "$etc/tls.crt" -outform der | openssl dgst -sha256 -binary | od -An -tx1 | tr -d ' \n')
-printf 'https://%s:8443#sha256=%s\n' "$host" "$pin" > "$etc/phone-connection"
-sed -n 's/^MAP_GATEWAY_TOKEN=//p' "$etc/service.env" >> "$etc/phone-connection"
-chmod 600 "$etc/phone-connection"
-echo "Ready. Phone HTTPS address and token: $etc/phone-connection (root only). Incoming TCP 8443 is required."
+printf 'https://%s:%s#sha256=%s\n' "$host" "$port" "$pin" > "$tmp/phone-connection"
+sed -n 's/^MAP_GATEWAY_TOKEN=//p' "$etc/service.env" >> "$tmp/phone-connection"
+install -m 600 "$tmp/phone-connection" "$etc/phone-connection"
+echo "Ready. Phone HTTPS address and token: $etc/phone-connection (root only). Incoming TCP $port is required."

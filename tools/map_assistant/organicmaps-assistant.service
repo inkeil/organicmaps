@@ -10,6 +10,7 @@ WorkingDirectory=/var/lib/organicmaps-assistant
 EnvironmentFile=/etc/organicmaps-assistant/service.env
 Environment=MAP_STATE_DIR=/var/lib/organicmaps-assistant
 Environment=MAP_PORT=8443
+EnvironmentFile=-/etc/organicmaps-assistant/listener.env
 Environment=MAP_TLS_CERT=/etc/organicmaps-assistant/tls.crt
 Environment=MAP_TLS_KEY=/etc/organicmaps-assistant/tls.key
 Environment=CODEX_BIN=/opt/organicmaps-assistant/codex

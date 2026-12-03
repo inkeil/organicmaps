@@ -11,7 +11,9 @@ sudo ./install.sh 203.0.113.10
 sudo cat /etc/organicmaps-assistant/phone-connection
 ```
 
-安装器提示输入 DeepSeek 密钥，也可指定仅管理员可读的密钥文件，例如 `sudo MAP_KEY_FILE=/root/deepseek.key ./install.sh 203.0.113.10`。它校验官方 Codex 二进制的 SHA-512，为服务创建独立 Linux 用户、systemd 服务、私有会话目录、HTTPS 证书和手机访问令牌。重新安装时沿用现有密钥、证书和对话。服务器及云防火墙需允许手机访问 TCP 8443。
+安装器提示输入 DeepSeek 密钥，也可指定仅管理员可读的密钥文件，例如 `sudo MAP_KEY_FILE=/root/deepseek.key ./install.sh 203.0.113.10`。它校验官方 Codex 二进制的 SHA-512，为服务创建独立 Linux 用户、systemd 服务、私有会话目录、HTTPS 证书和手机访问令牌。
+
+默认监听 TCP 8443。如果端口已占用，可以选择空闲端口，例如 `sudo ./install.sh 203.0.113.10 18443`。重跑安装器会沿用已有的密钥、证书和对话，省略端口时沿用上次保存的端口。允许手机通过主机和云防火墙访问所选 TCP 端口，并使用新生成的手机连接地址。
 
 打开 Android 地图搜索里的「地图助手」，在「连接设置」分别粘贴上述文件的两行内容。第一行包含 HTTPS 地址和 SHA-256 证书指纹，第二行是此私人服务的访问令牌。通过可信渠道获取配对信息。手机会检查证书指纹、有效期和主机名。也可以使用有公开受信证书的 HTTPS 反向代理地址。默认手机入口是地图助手和轨迹详情中的「问这条轨迹」。
 

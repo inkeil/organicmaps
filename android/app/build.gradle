@@ -38,6 +38,25 @@ def getCommitMessage() {
   return run(['git', '--no-pager', 'show', '-s', '--format=%s%n%n%b', 'HEAD']).trim()
 }
 
+abstract class GenerateMapAssistantProfile extends DefaultTask {
+  @InputFile @PathSensitive(PathSensitivity.NONE)
+  abstract RegularFileProperty getProfile()
+
+  @OutputDirectory
+  abstract DirectoryProperty getOutputDirectory()
+
+  @TaskAction
+  void generate() {
+    def lines = profile.get().asFile.readLines('UTF-8')
+    if (lines.size() != 2 || !(lines[0] ==~ /https:\/\/[A-Za-z0-9.-]+:[0-9]+#sha256=[0-9a-f]{64}/) ||
+        !(lines[1] ==~ /[0-9a-f]{64}/))
+      throw new GradleException('Expected the two-line phone-connection file from the map assistant installer.')
+    def dest = outputDirectory.file('map-assistant/phone-connection').get().asFile
+    dest.parentFile.mkdirs()
+    dest.setText(lines.join('\n') + '\n', 'UTF-8')
+  }
+}
+
 android {
   namespace = 'app.organicmaps'
 
@@ -316,6 +335,16 @@ registerCheckApkPermissionsTasks(project, allowedPermissions)
 
 androidComponents {
   def adb = sdkComponents.adb
+  def privateProfile = providers.gradleProperty('mapAssistantProfile')
+  if (privateProfile.isPresent()) {
+    onVariants(selector().withName('googleDebug')) { variant ->
+      def profileFile = rootProject.file(privateProfile.get())
+      def profileTask = tasks.register('generatePersonalMapAssistantProfile', GenerateMapAssistantProfile) {
+        profile.set(profileFile)
+      }
+      variant.sources.assets.addGeneratedSourceDirectory(profileTask) { it.outputDirectory }
+    }
+  }
 
   // Keep debug symbols in local debug builds for native debugging.
   if (!rootProject.ext.CI) {

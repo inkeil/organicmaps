@@ -17,6 +17,8 @@ sudo cat /etc/organicmaps-assistant/phone-connection
 
 打开 Android 地图搜索里的「地图助手」，在「连接设置」分别粘贴上述文件的两行内容。第一行包含 HTTPS 地址和 SHA-256 证书指纹，第二行是此私人服务的访问令牌。通过可信渠道获取配对信息。手机会检查证书指纹、有效期和主机名。也可以使用有公开受信证书的 HTTPS 反向代理地址。默认手机入口是地图助手和轨迹详情中的「问这条轨迹」。
 
+要制作安装即可对话的个人 APK，把服务器的 `phone-connection` 文件安全地放到构建机的私有目录。在 `android` 目录运行 `./gradlew --no-build-cache :app:assembleGoogleDebug -PmapAssistantProfile=/私有目录/phone-connection`。这个参数仅为 Google Debug 包提供默认连接，手机中手动保存的设置优先。个人 APK 含有访问该服务的凭据，应通过私有渠道交付。公开分发时省略该参数。
+
 ## 操作与验证
 
 - 在轨迹详情问「这条轨迹周六最高点风大吗？」。天气工具与地图共用 Open-Meteo 缓存；结果含地点时区、获取时间、日出日落、降雨概率和阵风。

@@ -24,6 +24,12 @@ public class MapChatLiveTest
     String url = System.getenv("MAP_TEST_ENDPOINT"), token = System.getenv("MAP_TEST_TOKEN");
     Assume.assumeTrue(url != null && token != null);
     var gateway = MapGateway.from(url, token);
+    if (Boolean.parseBoolean(System.getenv("MAP_TEST_BUNDLED")))
+    {
+      var bundled = MapGateway.load(RuntimeEnvironment.getApplication());
+      assertTrue("The bundled test profile must match the test gateway", gateway.equals(bundled));
+      gateway = bundled;
+    }
     String session = UUID.randomUUID().toString();
     var scope = new MapToolContext("selected_point", "香山", 39.99, 116.19, -1, 0, -1, "test");
     for (String[] sample : new String[][] {

@@ -2,8 +2,11 @@ package app.organicmaps.mapagent;
 import static org.junit.Assert.*;
 
 import android.app.Application;
+import android.content.ContextWrapper;
+import android.content.res.AssetManager;
 import androidx.lifecycle.SavedStateHandle;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.json.*;
 import org.junit.Test;
@@ -16,6 +19,31 @@ import org.robolectric.annotation.Config;
 public class MapChatTest
 {
   private static final String TOKEN = "test-only-test-only-test-only-test-only";
+
+  @Test
+  public void newInstallUsesBundledProfileAndKeepsManualOverride() throws Exception
+  {
+    var assets = org.mockito.Mockito.mock(AssetManager.class);
+    var ctx = new ContextWrapper(RuntimeEnvironment.getApplication()) {
+      @Override
+      public AssetManager getAssets()
+      {
+        return assets;
+      }
+    };
+    String path = "map-assistant/phone-connection";
+    var pinned = MapGateway.from("https://example.org:18443#sha256=" + "01".repeat(32), TOKEN);
+    org.mockito.Mockito.when(assets.open(path))
+        .thenReturn(new ByteArrayInputStream((pinned.endpoint() + "\n" + TOKEN + "\n").getBytes(StandardCharsets.UTF_8)))
+        .thenThrow(new FileNotFoundException(path));
+    assertEquals(pinned, MapGateway.load(ctx));
+    assertNull(MapGateway.load(ctx));
+    var manual = MapGateway.from("https://other.example.org", TOKEN);
+    manual.save(ctx);
+    assertEquals(manual, MapGateway.load(ctx));
+    org.mockito.Mockito.verify(assets, org.mockito.Mockito.times(2)).open(path);
+  }
+
   @Test
   public void gatewayRequiresHttpsAndBindsPinToSettings() throws Exception
   {

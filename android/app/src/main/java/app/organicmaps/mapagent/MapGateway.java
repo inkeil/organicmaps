@@ -49,7 +49,28 @@ record MapGateway(String endpoint, String token)
       JSONObject o = new JSONObject(new String(new AtomicFile(file(ctx)).readFully(), StandardCharsets.UTF_8));
       return from(o.getString("endpoint"), o.getString("token"));
     }
+    catch (FileNotFoundException e)
+    {
+      return bundledProfile(ctx);
+    }
     catch (IOException | JSONException e)
+    {
+      return null;
+    }
+  }
+
+  private static MapGateway bundledProfile(Context ctx)
+  {
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+             ctx.getAssets().open("map-assistant/phone-connection"), StandardCharsets.UTF_8)))
+    {
+      String address = reader.readLine();
+      String token = reader.readLine();
+      if (address == null || token == null || reader.readLine() != null)
+        return null;
+      return from(address, token);
+    }
+    catch (IOException e)
     {
       return null;
     }

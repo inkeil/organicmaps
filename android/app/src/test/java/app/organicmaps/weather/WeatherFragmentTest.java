@@ -109,7 +109,7 @@ public class WeatherFragmentTest
     assertNotNull(last.getCompoundDrawablesRelative()[0]);
     list.performItemClick(last, 15, list.getItemIdAtPosition(15));
     assertFalse(picker.isShowing());
-    assertNotNull(find(frame, host.getString(R.string.weather_sun, "06:15", "18:00")));
+    assertDaylight("06:15", "18:00");
   }
 
   @Test
@@ -123,7 +123,7 @@ public class WeatherFragmentTest
     {
       show(place);
       awaitText(host.getString(R.string.weather_hourly));
-      assertNotNull(find(frame, host.getString(R.string.weather_sun, "06:00", "18:00")));
+      assertDaylight("06:00", "18:00");
       assertNotNull(find(frame, host.getString(R.string.weather_source)));
       chooseLastDay(host.getString(R.string.weather_days, 16));
       assertNotNull(find(frame, host.getString(R.string.weather_day_range, "15", "25", "15")));
@@ -163,7 +163,7 @@ public class WeatherFragmentTest
           ()
               -> WeatherRefreshWorker.schedule(any(), argThat(points -> points.size() == 3), anyLong(), anyLong()),
           atLeastOnce());
-      assertNotNull(find(frame, host.getString(R.string.weather_sun, "06:15", "18:00")));
+      assertDaylight("06:15", "18:00");
     }
   }
 
@@ -207,12 +207,12 @@ public class WeatherFragmentTest
       assertEquals(1, markers.getChildCount());
       MapFramework.center = new double[] {41, 117};
       MapFramework.listener.onPositions(new double[] {0.1, 0.2});
-      assertTrue(((TextView) frame.findViewById(R.id.weather_heading)).getText().toString().contains("Valley"));
+      assertTrue(((TextView) frame.findViewById(R.id.weather_place)).getText().toString().contains("Valley"));
       View retarget = frame.findViewById(R.id.weather_retarget);
       assertEquals(View.VISIBLE, retarget.getVisibility());
       retarget.performClick();
       awaitText(host.getString(R.string.weather_hourly));
-      assertTrue(((TextView) frame.findViewById(R.id.weather_heading)).getText().toString().contains("Summit"));
+      assertTrue(((TextView) frame.findViewById(R.id.weather_place)).getText().toString().contains("Summit"));
       assertEquals(View.GONE, retarget.getVisibility());
       var fm = host.getSupportFragmentManager();
       Fragment old = fm.findFragmentById(frame.getId());
@@ -222,7 +222,7 @@ public class WeatherFragmentTest
       restored.setInitialSavedState(state);
       fm.beginTransaction().replace(frame.getId(), restored).commitNow();
       awaitText(host.getString(R.string.weather_hourly));
-      assertTrue(((TextView) frame.findViewById(R.id.weather_heading)).getText().toString().contains("Summit"));
+      assertTrue(((TextView) frame.findViewById(R.id.weather_place)).getText().toString().contains("Summit"));
       assertEquals(1, markers.getChildCount());
       frame.findViewById(R.id.weather_close).performClick();
       host.getSupportFragmentManager().executePendingTransactions();
@@ -245,6 +245,80 @@ public class WeatherFragmentTest
       assertTrue(((RadioButton) find(frame, host.getString(R.string.weather_round_trip))).isChecked());
       assertNull(find(frame, host.getString(R.string.weather_finish)));
       assertNotNull(find(frame, host.getString(R.string.weather_peak)));
+    }
+  }
+
+  private void assertDaylight(String rise, String set)
+  {
+    ViewGroup metrics = frame.findViewById(R.id.weather_metrics);
+    TextView sunriseLabel = find(metrics, host.getString(R.string.weather_sunrise_label));
+    TextView sunsetLabel = find(metrics, host.getString(R.string.weather_sunset_label));
+    assertNotNull(find((ViewGroup) sunriseLabel.getParent(), rise));
+    assertNotNull(find((ViewGroup) sunsetLabel.getParent(), set));
+  }
+
+  @Test
+  @Config(qualifiers = "zh-rCN-w360dp-h780dp-xhdpi")
+  @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+  public void weatherSurfaceCoversNavigationInsetAndKeepsItsFiguresAboveIt() throws Exception
+  {
+    var json = new JSONObject(forecast().toString());
+    JSONObject hourly = json.getJSONObject("hourly");
+    for (String key :
+         new String[] {"temperature_2m", "wind_gusts_10m", "precipitation_probability", "weather_code", "is_day"})
+    {
+      JSONArray values = hourly.getJSONArray(key);
+      for (int i = 0; i < 24; ++i)
+        values.put(i, switch(key) {
+          case "temperature_2m" -> 14.3;
+          case "wind_gusts_10m" -> 27;
+          case "is_day" -> 1;
+          default -> 0;
+        });
+    }
+    json.getJSONObject("daily").getJSONArray("temperature_2m_min").put(0, 4);
+    json.getJSONObject("daily").getJSONArray("temperature_2m_max").put(0, 15.7);
+    new WeatherStore(host).save(new Forecast.Point(34.2641, 108.9564, Double.NaN), json, System.currentTimeMillis());
+    MapObject place = mock(MapObject.class);
+    when(place.getTitle()).thenReturn("西安");
+    when(place.getLat()).thenReturn(34.2641);
+    when(place.getLon()).thenReturn(108.9564);
+    try (var jobs = mockStatic(WeatherRefreshWorker.class))
+    {
+      show(place);
+      awaitText(host.getString(R.string.weather_hourly));
+      View sheet = frame.findViewById(R.id.weather_sheet);
+      View root = (View) sheet.getParent();
+      int width = 720, height = 1480, nav = 48;
+      var insets = new androidx.core.view.WindowInsetsCompat.Builder()
+                       .setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(),
+                                  androidx.core.graphics.Insets.of(0, 0, 0, nav))
+                       .build();
+      for (int i = 0; i < 2; ++i)
+      {
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(root, insets);
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, width, height);
+      }
+      assertEquals(0, root.getPaddingBottom());
+      assertEquals(nav, sheet.getPaddingBottom());
+      View navigation = root.findViewById(R.id.weather_navigation_surface);
+      assertEquals(height - nav, navigation.getTop());
+      assertEquals(height, navigation.getBottom());
+      assertTrue(sheet.getBottom() >= root.getHeight());
+      assertEquals("14.3 °C", ((TextView) root.findViewById(R.id.weather_temperature)).getText().toString());
+      var image = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
+      root.draw(new android.graphics.Canvas(image));
+      assertEquals(host.getColor(R.color.weather_surface), image.getPixel(width - 1, height - 1));
+      String dir = System.getenv("MAP_CHAT_SCREENSHOTS");
+      if (dir != null)
+        try (var out = new java.io.FileOutputStream(new java.io.File(dir, "weather.png")))
+        {
+          android.graphics.Bitmap crop =
+              android.graphics.Bitmap.createBitmap(image, 0, sheet.getTop(), width, height - sheet.getTop());
+          crop.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+        }
     }
   }
 

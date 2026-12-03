@@ -129,6 +129,26 @@ public class MapChatScreenTest
     assertTrue(chat.isClickable());
     assertTrue(chat.getLeft() >= layers.getRight());
     assertTrue(chat.getHeight() >= 48 * ctx.getResources().getDisplayMetrics().density);
+    var weather = (ImageView) map.findViewById(R.id.weather_button);
+    assertNull(weather.getImageTintList());
+    var icon = weather.getDrawable();
+    var bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888);
+    Rect bounds = icon.copyBounds();
+    icon.setBounds(0, 0, 80, 80);
+    icon.draw(new Canvas(bitmap));
+    boolean blue = false, gold = false;
+    for (int y = 0; y < 80; y++)
+      for (int x = 0; x < 80; x++)
+      {
+        int c = bitmap.getPixel(x, y);
+        if (Color.alpha(c) > 240)
+        {
+          blue |= Color.blue(c) - Color.red(c) > 24;
+          gold |= Color.red(c) - Color.blue(c) > 80;
+        }
+      }
+    icon.setBounds(bounds);
+    assertTrue(blue && gold);
     snapshot(map, "map-controls");
   }
 }

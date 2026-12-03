@@ -43,7 +43,7 @@
       <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
         android:orientation="vertical" android:gravity="center" android:padding="22dp">
         <com.google.android.material.button.MaterialButton android:id="@+id/chat_prompt_weather" style="@style/ChatPrompt"
-          android:text="@string/agent_prompt_weather" app:icon="@drawable/ic_weather" />
+          android:text="@string/agent_prompt_weather" app:icon="@drawable/ic_weather" app:iconTint="@null" />
         <com.google.android.material.button.MaterialButton android:id="@+id/chat_prompt_tracks" style="@style/ChatPrompt"
           android:text="@string/agent_prompt_tracks" app:icon="@drawable/ic_bookmarks_and_tracks" />
       </LinearLayout>

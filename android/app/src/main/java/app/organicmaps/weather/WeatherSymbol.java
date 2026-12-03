@@ -103,6 +103,11 @@ final class WeatherSymbol extends Drawable
       }
       if (sky == Kind.SUN)
       {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setAlpha(alpha / 3);
+        c.drawCircle(14, 14, 5, paint);
+        useColor(sky);
+        paint.setStyle(Paint.Style.STROKE);
         c.drawCircle(14, 14, 5, paint);
         for (int i = 0; i < 8; i++)
         {
@@ -140,6 +145,11 @@ final class WeatherSymbol extends Drawable
       cloud.cubicTo(12, 1, 22, 4, 22, 10);
       cloud.cubicTo(28, 10, 28, 17, 22, 17);
       cloud.close();
+      paint.setStyle(Paint.Style.FILL);
+      paint.setAlpha(alpha / 4);
+      c.drawPath(cloud, paint);
+      useColor(kind);
+      paint.setStyle(Paint.Style.STROKE);
       c.drawPath(cloud, paint);
       if (kind == Kind.RAIN || kind == Kind.ICE)
         for (int x = 9; x <= 21; x += 6)
@@ -166,6 +176,18 @@ final class WeatherSymbol extends Drawable
     }
     c.restore();
   }
+  // The map FAB uses intrinsic bounds to scale its drawable into the icon slot.
+  @Override
+  public int getIntrinsicWidth()
+  {
+    return 28;
+  }
+  @Override
+  public int getIntrinsicHeight()
+  {
+    return 28;
+  }
+
   @Override
   public void setAlpha(int alpha)
   {

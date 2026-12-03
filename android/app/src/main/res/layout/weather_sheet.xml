@@ -9,36 +9,25 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="?ppBackground"
+    android:background="@drawable/weather_sheet_bg"
     android:elevation="6dp"
     android:clickable="true"
     app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior"
     app:behavior_hideable="true">
-    <LinearLayout
-      android:layout_width="match_parent"
-      android:layout_height="wrap_content"
-      android:paddingStart="16dp"
-      android:paddingEnd="8dp"
-      android:gravity="center_vertical">
-      <TextView
-        android:id="@+id/weather_heading"
-        android:layout_width="0dp"
-        android:layout_weight="1"
-        android:layout_height="wrap_content"
-        android:maxLines="2"
-        android:ellipsize="end"
-        android:textSize="18sp"
-        android:textStyle="bold" />
-      <com.google.android.material.bottomsheet.BottomSheetDragHandleView
-        android:layout_width="48dp"
-        android:layout_height="48dp" />
-      <ImageButton
-        android:id="@+id/weather_close"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/close"
-        android:src="@drawable/ic_close_themed" />
+    <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+      android:layout_width="48dp" android:layout_height="16dp" android:minHeight="0dp" android:layout_gravity="center_horizontal" android:scaleType="center"
+      app:srcCompat="@drawable/bottom_sheet_handle" app:tint="@color/weather_muted" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:paddingStart="20dp" android:paddingEnd="8dp" android:paddingBottom="6dp" android:gravity="center_vertical">
+      <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView android:id="@+id/weather_heading" android:layout_width="match_parent" android:layout_height="wrap_content"
+          android:textSize="20sp" android:textStyle="bold" android:textColor="@color/weather_ink" />
+        <TextView android:id="@+id/weather_place" android:layout_width="match_parent" android:layout_height="wrap_content"
+          android:textSize="14sp" android:textColor="@color/weather_muted" android:maxLines="2" android:ellipsize="end" />
+      </LinearLayout>
+      <ImageButton android:id="@+id/weather_close" android:layout_width="48dp" android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/close"
+        android:tint="@color/weather_ink" android:src="@drawable/ic_close_themed" />
     </LinearLayout>
     <Button
       android:id="@+id/weather_retarget"
@@ -61,4 +50,7 @@
         android:orientation="vertical" />
     </androidx.core.widget.NestedScrollView>
   </LinearLayout>
+  <View android:id="@+id/weather_navigation_surface" android:layout_width="match_parent" android:layout_height="0dp"
+    android:layout_gravity="bottom" android:elevation="7dp" android:outlineProvider="none"
+    android:importantForAccessibility="no" android:background="@color/weather_surface" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

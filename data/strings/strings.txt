@@ -47248,6 +47248,30 @@ en = %1$s–%2$s °C · Max rain chance %3$s%%
 zh-Hans = %1$s 至 %2$s °C · 最高降水概率 %3$s%%
 zh-Hant = %1$s 至 %2$s °C · 最高降水機率 %3$s%%
 
+[weather_rain_probability]
+tags = android-app
+en = Rain chance
+zh-Hans = 降水概率
+zh-Hant = 降水機率
+
+[weather_wind_gust]
+tags = android-app
+en = Wind gusts
+zh-Hans = 阵风
+zh-Hant = 陣風
+
+[weather_sunrise_label]
+tags = android-app
+en = Sunrise
+zh-Hans = 日出
+zh-Hant = 日出
+
+[weather_sunset_label]
+tags = android-app
+en = Sunset
+zh-Hans = 日落
+zh-Hant = 日落
+
 [weather_summary]
 tags = android-app
 en = %1$s · %2$s °C · Rain %3$s%% · Gusts %4$s km/h

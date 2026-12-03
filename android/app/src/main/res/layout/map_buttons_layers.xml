@@ -47,5 +47,6 @@
     style="@style/MwmWidget.MapButton"
     android:layout_marginTop="@dimen/margin_half"
     android:contentDescription="@string/weather_map_center"
+    android:tint="@null" app:tint="@null"
     app:srcCompat="@drawable/ic_weather" />
 </LinearLayout>

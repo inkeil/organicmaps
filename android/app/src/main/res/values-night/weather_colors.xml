@@ -1,0 +1,8 @@
+<resources>
+  <color name="weather_surface">#182328</color>
+  <color name="weather_ink">#EDF5FA</color>
+  <color name="weather_muted">#B5C8D1</color>
+  <color name="weather_card">#24363F</color>
+  <color name="weather_accent">#99D4F0</color>
+  <color name="weather_rule">#344850</color>
+</resources>

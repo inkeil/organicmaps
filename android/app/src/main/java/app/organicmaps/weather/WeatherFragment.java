@@ -13,11 +13,11 @@ import android.text.InputType;
 import android.text.SpannableString;
 import android.text.method.LinkMovementMethod;
 import android.text.style.URLSpan;
-import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.*;
 import app.organicmaps.R;
@@ -144,13 +144,14 @@ public final class WeatherFragment extends Fragment
     });
     root.findViewById(R.id.weather_close).setOnClickListener(v -> close());
     markers = new ForecastMarkers(requireActivity().findViewById(R.id.forecast_map_markers), this::onViewportChanged);
-    ink = color(android.R.attr.textColorPrimary);
-    surface = color(R.attr.ppBackground);
+    ink = ContextCompat.getColor(requireContext(), R.color.weather_ink);
+    surface = ContextCompat.getColor(requireContext(), R.color.weather_surface);
     View sheet = root.findViewById(R.id.weather_sheet);
     BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(sheet);
+    behavior.setGestureInsetBottomIgnored(true);
     root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
       if (b - t != ob - ot)
-        behavior.setPeekHeight(Math.min(dp(240), (b - t) * 2 / 5));
+        updatePeek(behavior, sheet);
     });
     behavior.addBottomSheetCallback(new BottomSheetBehavior.BottomSheetCallback() {
       @Override
@@ -163,8 +164,21 @@ public final class WeatherFragment extends Fragment
       public void onSlide(View v, float offset)
       {}
     });
-    ViewCompat.setOnApplyWindowInsetsListener(
-        root, WindowInsetUtils.PaddingInsetsListener.allSides(WindowInsetUtils.TYPE_SAFE_DRAWING));
+    ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+      Insets safe = insets.getInsets(WindowInsetUtils.TYPE_SAFE_DRAWING);
+      // Extend the sheet surface behind the system bar. Only its content needs the bottom inset.
+      v.setPadding(0, safe.top, 0, 0);
+      sheet.setPadding(safe.left, 0, safe.right, safe.bottom);
+      View navigation = v.findViewById(R.id.weather_navigation_surface);
+      ViewGroup.LayoutParams params = navigation.getLayoutParams();
+      if (params.height != safe.bottom)
+      {
+        params.height = safe.bottom;
+        navigation.setLayoutParams(params);
+      }
+      updatePeek(behavior, sheet);
+      return insets;
+    });
     title = saved == null ? args.getString("title") : saved.getString("title");
     mapCenter = args.getBoolean("mapCenter");
     track = args.containsKey("samples");
@@ -187,6 +201,13 @@ public final class WeatherFragment extends Fragment
     if (firstOpen && track && !stops.isEmpty())
       centerOn(selectedStop());
     return root;
+  }
+
+  private void updatePeek(BottomSheetBehavior<View> behavior, View sheet)
+  {
+    int available = root.getHeight() - root.getPaddingTop() - sheet.getPaddingBottom();
+    if (available > 0)
+      behavior.setPeekHeight(Math.min(dp(292), available / 2) + sheet.getPaddingBottom());
   }
 
   private void close()
@@ -328,6 +349,8 @@ public final class WeatherFragment extends Fragment
     cancelLoad();
     io.shutdownNow();
     markers.clear();
+    if (mapCenter)
+      setMapWeatherIcon(null);
     stops.clear();
     data.clear();
     root = null;
@@ -467,9 +490,11 @@ public final class WeatherFragment extends Fragment
     String context = getString(track       ? R.string.weather_track
                                : mapCenter ? R.string.weather_map_center
                                            : R.string.weather_here);
+    heading.setText(context);
+    TextView place = root.findViewById(R.id.weather_place);
     if (stops.isEmpty())
     {
-      heading.setText(context);
+      place.setVisibility(View.GONE);
       panel.addView(text(getString(R.string.weather_unknown), 15, false));
       return;
     }
@@ -477,7 +502,8 @@ public final class WeatherFragment extends Fragment
     String location = title;
     if (location == null || location.trim().isEmpty())
       location = String.format(Locale.getDefault(), "%.4f°, %.4f°", stop.point().lat(), stop.point().lon());
-    heading.setText(context + " · " + location);
+    place.setVisibility(View.VISIBLE);
+    place.setText(location);
     if (track)
       addStopPicker(stop);
     ZoneId zone = zone();
@@ -533,6 +559,7 @@ public final class WeatherFragment extends Fragment
       Forecast.Day day = shown.dayAt(track ? Forecast.arrival(departure, minutes, stop.distance(), length) : viewTime);
       if (day != null)
         addHourly(panel, shown, day);
+      panel.addView(text(getString(R.string.weather_updated, stamp(shown.fetched / 1000, shown.zone)), 13, false));
     }
     addSource();
   }
@@ -598,22 +625,68 @@ public final class WeatherFragment extends Fragment
     markers.show(stop.point(),
                  new WeatherSymbol(hour == null ? -1 : hour.code(), hour == null || hour.daylight(), ink, surface),
                  name, surface);
+    if (mapCenter)
+      setMapWeatherIcon(departure == 0 ? hour : null);
     if (forecast == null)
       return null;
     if (!reference.isEmpty())
       panel.addView(text(reference, 14, false));
     if (hour == null)
-      panel.addView(text(getString(R.string.weather_outside), 14, false));
+    {
+      panel.addView(text(getString(R.string.weather_outside), 15, true));
+      panel.addView(text(daylight(forecast, time), 14, false));
+    }
     else
-      panel.addView(hourLine(hour));
-    panel.addView(text(daylight(forecast, time), 14, false));
-    panel.addView(text(getString(R.string.weather_updated, stamp(forecast.fetched / 1000, forecast.zone)), 12, false));
-    String when = stamp(time, forecast.zone);
-    panel.addView(text(track && minutes > 0 ? getString(R.string.weather_eta, when) : when, 15, true));
+      addOverview(hour, forecast, time);
+    return forecast;
+  }
+
+  private void setMapWeatherIcon(Forecast.Hour hour)
+  {
+    ImageView button = requireActivity().findViewById(R.id.weather_button);
+    if (button == null)
+      return;
+    if (hour == null)
+      button.setImageResource(R.drawable.ic_weather);
+    else
+      button.setImageDrawable(new WeatherSymbol(hour, ink, surface));
+  }
+
+  private void addOverview(Forecast.Hour hour, Forecast forecast, long time)
+  {
+    View card = getLayoutInflater().inflate(R.layout.weather_overview, panel, false);
+    ((ImageView) card.findViewById(R.id.weather_overview_symbol))
+        .setImageDrawable(new WeatherSymbol(hour, ink, surface));
+    ((TextView) card.findViewById(R.id.weather_temperature)).setText(number(hour.temperature()) + " °C");
+    ((TextView) card.findViewById(R.id.weather_condition)).setText(WeatherSymbol.label(hour.code()));
+    TextView range = card.findViewById(R.id.weather_range);
     Forecast.Day day = forecast.dayAt(time);
     if (day != null)
-      panel.addView(text(daySummary(day), 15, false));
-    return forecast;
+      range.setText(daySummary(day));
+    else
+      range.setVisibility(View.GONE);
+    GridLayout metrics = card.findViewById(R.id.weather_metrics);
+    var config = getResources().getConfiguration();
+    metrics.setColumnCount(config.screenWidthDp >= 350 && config.fontScale <= 1.15f ? 4 : 2);
+    addMetric(metrics, R.string.weather_rain_probability, number(hour.rain()) + "%");
+    addMetric(metrics, R.string.weather_wind_gust, number(hour.gust()) + " km/h");
+    addMetric(metrics, R.string.weather_sunrise_label, clock(day == null ? 0 : day.rise(), forecast.zone));
+    addMetric(metrics, R.string.weather_sunset_label, clock(day == null ? 0 : day.set(), forecast.zone));
+    String when = stamp(time, forecast.zone);
+    ((TextView) card.findViewById(R.id.weather_valid_time))
+        .setText(getString(track && minutes > 0 ? R.string.weather_eta : R.string.weather_time, when));
+    panel.addView(card);
+  }
+
+  private void addMetric(GridLayout grid, int label, String value)
+  {
+    LinearLayout cell = column();
+    cell.addView(text(getString(label), 13, false));
+    cell.addView(text(value, 15, true));
+    GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+    params.width = 0;
+    params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, GridLayout.FILL, 1f);
+    grid.addView(cell, params);
   }
 
   private void addSource()
@@ -653,7 +726,7 @@ public final class WeatherFragment extends Fragment
     if (trackStart)
       title = getString(R.string.weather_start) + " · " + title;
     final String heading = title;
-    parent.addView(button(heading + "  ▾", () -> {
+    Button pick = button(heading, () -> {
       DateTimeFormatter format = DateTimeFormatter.ofPattern("EEE MM-dd", Locale.getDefault());
       String[] labels = new String[days.size()];
       int selected = -1;
@@ -688,7 +761,11 @@ public final class WeatherFragment extends Fragment
                                 })
           .setNegativeButton(android.R.string.cancel, null)
           .show();
-    }));
+    });
+    pick.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_right_thin, 0);
+    androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
+        pick, android.content.res.ColorStateList.valueOf(pick.getCurrentTextColor()));
+    parent.addView(pick);
   }
 
   private String daylight(Forecast f, long time)
@@ -706,13 +783,15 @@ public final class WeatherFragment extends Fragment
       return;
     parent.addView(text(getString(R.string.weather_hourly), 15, true));
     HorizontalScrollView scroll = new HorizontalScrollView(requireContext());
+    scroll.setHorizontalScrollBarEnabled(false);
     LinearLayout hours = new LinearLayout(requireContext());
     for (int i = from; i < day.endHour(); ++i)
     {
       Forecast.Hour h = f.hours[i];
       LinearLayout cell = column();
       cell.setGravity(Gravity.CENTER);
-      cell.setPadding(dp(8), 0, dp(8), 0);
+      cell.setPadding(dp(6), dp(4), dp(6), dp(4));
+      cell.setBackgroundResource(R.drawable.weather_card_bg);
       cell.addView(text(clock(h.time(), f.zone), 14, false));
       cell.addView(icon(h), dp(28), dp(28));
       cell.addView(text(number(h.temperature()) + "°", 16, true));
@@ -724,19 +803,13 @@ public final class WeatherFragment extends Fragment
                                      .setMessage(summary(h) + "\n" + daylight(f, h.time()))
                                      .setPositiveButton(android.R.string.ok, null)
                                      .show());
-      hours.addView(cell);
+      LinearLayout.LayoutParams slot =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      slot.setMarginEnd(dp(6));
+      hours.addView(cell, slot);
     }
     scroll.addView(hours);
     parent.addView(scroll);
-  }
-
-  private LinearLayout hourLine(Forecast.Hour h)
-  {
-    LinearLayout row = new LinearLayout(requireContext());
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.addView(icon(h), dp(32), dp(32));
-    row.addView(text(summary(h), 15, false));
-    return row;
   }
 
   private String summary(Forecast.Hour h)
@@ -849,13 +922,6 @@ public final class WeatherFragment extends Fragment
   {
     return Math.round(n * getResources().getDisplayMetrics().density);
   }
-  private int color(int attr)
-  {
-    TypedValue v = new TypedValue();
-    requireContext().getTheme().resolveAttribute(attr, v, true);
-    return v.resourceId != 0 ? ContextCompat.getColorStateList(requireContext(), v.resourceId).getDefaultColor()
-                             : v.data;
-  }
   private LinearLayout column()
   {
     LinearLayout v = new LinearLayout(requireContext());
@@ -867,6 +933,7 @@ public final class WeatherFragment extends Fragment
     TextView v = new TextView(requireContext());
     v.setText(s);
     v.setTextSize(size);
+    v.setTextColor(ContextCompat.getColor(requireContext(), bold ? R.color.weather_ink : R.color.weather_muted));
     v.setPadding(dp(4), dp(3), dp(4), dp(3));
     if (bold)
       v.setTypeface(v.getTypeface(), Typeface.BOLD);
@@ -877,6 +944,9 @@ public final class WeatherFragment extends Fragment
     Button b = new Button(requireContext(), null, android.R.attr.borderlessButtonStyle);
     b.setAllCaps(false);
     b.setText(s);
+    b.setTextSize(16);
+    b.setTextColor(ContextCompat.getColor(requireContext(), R.color.weather_accent));
+    b.setMinHeight(dp(48));
     b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
     b.setOnClickListener(v -> action.run());
     return b;

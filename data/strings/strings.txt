@@ -47242,6 +47242,42 @@ en = Daily forecasts (%d)
 zh-Hans = 逐日预报（%d 天）
 zh-Hant = 逐日預報（%d 天）
 
+[weather_day_today]
+tags = android-app
+en = Today
+zh-Hans = 今天
+zh-Hant = 今天
+
+[weather_day_tomorrow]
+tags = android-app
+en = Tomorrow
+zh-Hans = 明天
+zh-Hant = 明天
+
+[weather_daily_rain]
+tags = android-app
+en = Rain chance %s%%
+zh-Hans = 降水概率 %s%%
+zh-Hant = 降水機率 %s%%
+
+[weather_daily_low]
+tags = android-app
+en = Low %s °C
+zh-Hans = 最低 %s °C
+zh-Hant = 最低 %s °C
+
+[weather_daily_high]
+tags = android-app
+en = High %s °C
+zh-Hans = 最高 %s °C
+zh-Hant = 最高 %s °C
+
+[weather_daily_gust]
+tags = android-app
+en = Max gust %s km/h
+zh-Hans = 最大阵风 %s km/h
+zh-Hant = 最大陣風 %s km/h
+
 [weather_day_range]
 tags = android-app
 en = %1$s–%2$s °C · Max rain chance %3$s%%

@@ -118,6 +118,51 @@ public class MapChatScreenTest
   }
 
   @Test
+  public void pointShowsTwoLabeledActionsImmediatelyBelowTheTitle() throws Exception
+  {
+    try (var host = Robolectric.buildActivity(FragmentActivity.class))
+    {
+      host.get().setTheme(R.style.MwmTheme);
+      var ctx = host.setup().get();
+      var preview = (LinearLayout) ctx.getLayoutInflater().inflate(R.layout.place_page_preview, null);
+      ((TextView) preview.findViewById(R.id.tv__title)).setText("华山北峰");
+      ((TextView) preview.findViewById(R.id.tv__subtitle)).setText("山峰 · 1,614 米");
+      for (int id : new int[] {R.id.tv__secondary_title, R.id.tv__address, R.id.direction_frame,
+                               R.id.osm_description_container, R.id.category_container, R.id.ll__place_route_ref})
+        preview.findViewById(id).setVisibility(View.GONE);
+      android.util.TypedValue surface = new android.util.TypedValue();
+      ctx.getTheme().resolveAttribute(R.attr.ppBackground, surface, true);
+      if (surface.resourceId != 0)
+        preview.setBackgroundResource(surface.resourceId);
+      else
+        preview.setBackgroundColor(surface.data);
+      ctx.setContentView(preview);
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      preview.measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+                      View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+      preview.layout(0, 0, 640, preview.getMeasuredHeight());
+      View row = preview.findViewById(R.id.place_page_outdoor_actions);
+      View title = (View) preview.findViewById(R.id.title_container).getParent();
+      assertEquals(preview.indexOfChild(title) + 1, preview.indexOfChild(row));
+      assertTrue(row.getTop() >= title.getBottom());
+      var weather = (com.google.android.material.button.MaterialButton) row.findViewById(R.id.place_page_weather);
+      var ask = (com.google.android.material.button.MaterialButton) row.findViewById(R.id.place_page_assistant);
+      assertEquals(ctx.getString(R.string.weather_here), weather.getText());
+      assertEquals(ctx.getString(R.string.agent_ask_place), ask.getText());
+      for (var button : new com.google.android.material.button.MaterialButton[] {weather, ask})
+      {
+        assertTrue(button.isClickable());
+        assertNotNull(button.getIcon());
+        assertNotNull(button.getCompoundDrawablesRelative()[0]);
+        assertTrue(button.getHeight() >= 48 * ctx.getResources().getDisplayMetrics().density);
+        assertEquals(1, button.getLineCount());
+      }
+      assertTrue(ask.getLeft() > weather.getRight());
+      snapshot(preview, "outdoor-actions");
+    }
+  }
+
+  @Test
   public void chatIsFirstInPortraitMapToolbar() throws Exception
   {
     checkMapToolbar();

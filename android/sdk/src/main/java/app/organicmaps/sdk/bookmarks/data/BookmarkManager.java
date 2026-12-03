@@ -634,6 +634,9 @@ public enum BookmarkManager {
   @MainThread
   public static native long nativeFindWaypointRequest(String requestId);
   @MainThread
+  public static native long[] nativeNearbyTrackStarts(double lat, double lon, double radiusMeters);
+
+  @MainThread
   public static native @Nullable double[] nativeGetTrackAnchor(long trackId);
 
   // On success this returns a bookmark ID, otherwise the negated native WaypointStatus.

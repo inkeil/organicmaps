@@ -5,6 +5,8 @@ import static org.junit.Assert.*;
 import android.app.Application;
 import android.os.Looper;
 import androidx.lifecycle.SavedStateHandle;
+import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.*;
@@ -12,7 +14,7 @@ import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
-import org.robolectric.annotation.Config;
+import org.robolectric.annotation.*;
 
 /** Opt in with a private test gateway to exercise TLS, Codex, model inference and the actual Android read tools. */
 @RunWith(RobolectricTestRunner.class)
@@ -64,7 +66,33 @@ public class MapChatLiveTest
     }
   }
 
+  @Implements(Framework.class)
+  public static class TestFramework
+  {
+    @Implementation
+    protected static String[] nativeGetBookmarksFilesExts()
+    {
+      return new String[] {".gpx"};
+    }
+  }
+
+  @Implements(BookmarkManager.class)
+  public static class EmptyLibrary
+  {
+    @Implementation
+    protected static boolean nativeIsAsyncBookmarksLoadingInProgress()
+    {
+      return false;
+    }
+    @Implementation
+    protected static long[] nativeNearbyTrackStarts(double lat, double lon, double radius)
+    {
+      return new long[0];
+    }
+  }
+
   @Test
+  @Config(shadows = {TestFramework.class, EmptyLibrary.class})
   public void askForForecastThenSearchOnlineFromSameConversation() throws Exception
   {
     String url = System.getenv("MAP_TEST_ENDPOINT"), token = System.getenv("MAP_TEST_TOKEN");
@@ -77,13 +105,15 @@ public class MapChatLiveTest
       gateway = bundled;
     }
     String session = UUID.randomUUID().toString();
-    var scope = new MapToolContext("selected_point", "香山", 39.99, 116.19, -1, 0, -1, "test");
+    var scope = new MapToolContext("selected_point", "黑森林", 48.06, 8.05, -1, 0, -1, "test");
     for (String[] sample : new String[][] {
              {"用工具查所选点最近一天的天气，仅回复摄氏温度和降雨概率。", "get_weather_forecast"},
-             {"再从在线 Waymarked Trails 轨迹库搜索 Tuniberg-Westweg，返回第一条的名称。", "search_online_tracks"}})
+             {"再从在线 Waymarked Trails 轨迹库搜索 Tuniberg-Westweg，返回第一条的名称。", "search_online_tracks"},
+             {"这个地点附近，周末适合走哪条线？请结合路线和天气挑一条。", "search_online_tracks", NearbyHikes.MAP}})
     {
       JSONObject base = new JSONObject().put("session", session).put("request", UUID.randomUUID().toString());
-      JSONObject event = gateway.post("turn", new JSONObject(base.toString()).put("message", sample[0]));
+      String message = MapChatModel.phoneQuestion(sample[0]);
+      JSONObject event = gateway.post("turn", new JSONObject(base.toString()).put("message", message));
       Set<String> used = new HashSet<>();
       long end = System.currentTimeMillis() + 150000;
       while (event.has("calls") && System.currentTimeMillis() < end)
@@ -110,7 +140,15 @@ public class MapChatLiveTest
         if (name.equals("get_weather_forecast"))
           assertTrue(result.get().getJSONArray("days").length() > 0);
         if (name.equals("search_online_tracks"))
+        {
           assertTrue(result.get().getJSONArray("tracks").length() > 0);
+          if (sample.length > 2 && sample[2].equals(call.getJSONObject("arguments").optString("query")))
+          {
+            assertTrue(
+                result.get().getJSONArray("tracks").getJSONObject(0).getJSONObject("weekend_weather").getBoolean("ok"));
+            used.add(sample[2]);
+          }
+        }
         used.add(name);
         event = gateway.post(
             "result", new JSONObject(base.toString()).put("call", call.getString("id")).put("result", result.get()));
@@ -118,8 +156,10 @@ public class MapChatLiveTest
       assertTrue("Model failed: " + event.optString("error"),
                  event.has("answer") && !event.getString("answer").isEmpty());
       assertTrue(used.contains(sample[1]));
+      if (sample.length > 2)
+        assertTrue("Expected nearby route evidence", used.contains(sample[2]));
       assertEquals(event.toString(),
-                   gateway.post("turn", new JSONObject(base.toString()).put("message", sample[0])).toString());
+                   gateway.post("turn", new JSONObject(base.toString()).put("message", message)).toString());
     }
   }
 }

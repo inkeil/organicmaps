@@ -19,8 +19,8 @@ import org.xmlpull.v1.XmlSerializer;
 
 final class OnlineTracks
 {
-  private static final String BASE = "https://hiking.waymarkedtrails.org/api/v1/";
-  private static final String CREDIT = "Waymarked Trails · © OpenStreetMap contributors (ODbL)";
+  static final String BASE = "https://hiking.waymarkedtrails.org/api/v1/";
+  static final String CREDIT = "Waymarked Trails · © OpenStreetMap contributors (ODbL)";
   private static final int MAX_BYTES = 8 * 1024 * 1024;
   private OnlineTracks() {}
 
@@ -86,14 +86,19 @@ final class OnlineTracks
     });
   }
 
-  private static JSONObject read(String url) throws IOException, JSONException
+  static JSONObject read(String url) throws IOException, JSONException
+  {
+    return read(url, 20000);
+  }
+
+  static JSONObject read(String url, int timeoutMs) throws IOException, JSONException
   {
     HttpsURLConnection c = (HttpsURLConnection) new URL(url).openConnection();
     try
     {
       c.setInstanceFollowRedirects(false);
-      c.setConnectTimeout(12000);
-      c.setReadTimeout(20000);
+      c.setConnectTimeout(Math.min(12000, timeoutMs));
+      c.setReadTimeout(timeoutMs);
       c.setRequestProperty("User-Agent", "OrganicMaps-HikingAssistant/1");
       if (c.getResponseCode() != 200)
         throw new IOException("catalog_unavailable");

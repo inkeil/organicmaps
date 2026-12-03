@@ -18,6 +18,7 @@
 #include "base/macros.hpp"
 #include "base/string_utils.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <limits>
 #include <utility>
@@ -317,6 +318,33 @@ JNIEXPORT jlong Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeFi
 {
   auto const * bookmark = frm()->GetBookmarkManager().FindWaypointRequest(jni::ToNativeString(env, requestId));
   return bookmark ? static_cast<jlong>(bookmark->GetId()) : -1;
+}
+
+JNIEXPORT jlongArray Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeNearbyTrackStarts(
+    JNIEnv * env, jclass, jdouble lat, jdouble lon, jdouble radiusMeters)
+{
+  auto const & manager = frm()->GetBookmarkManager();
+  auto const origin = mercator::FromLatLon(lat, lon);
+  std::vector<std::pair<double, kml::TrackId>> candidates;
+  for (auto const group : manager.GetSortedBmGroupIdList())
+    for (auto const id : manager.GetTrackIds(group))
+    {
+      auto const * track = manager.GetTrack(id);
+      if (!track)
+        continue;
+      auto const & lines = track->GetData().m_geometry.m_lines;
+      if (lines.empty() || lines.front().empty())
+        continue;
+      auto const distance = mercator::DistanceOnEarth(origin, lines.front().front().GetPoint());
+      if (distance <= radiusMeters)
+        candidates.emplace_back(distance, id);
+    }
+  auto const count = std::min<size_t>(candidates.size(), 4);
+  std::partial_sort(candidates.begin(), candidates.begin() + count, candidates.end());
+  std::vector<kml::TrackId> ids;
+  for (size_t i = 0; i < count; ++i)
+    ids.push_back(candidates[i].second);
+  return jni::ToJavaLongArray(env, ids);
 }
 
 JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeGetTrackAnchor(JNIEnv * env,

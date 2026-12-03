@@ -37,7 +37,7 @@ final class TrackQueries
     }
     if (location.equals("selected") && !args.has("track_id"))
     {
-      AgentForecast.read(app, scope.lat(), scope.lon(), Double.NaN, date, done);
+      AgentForecast.read(app, scope.lat(), scope.lon(), scope.altitude(), date, done);
       return;
     }
     int index = switch (location)

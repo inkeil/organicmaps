@@ -81,6 +81,17 @@ public final class MapAgentTools
         done.accept(new JSONObject().put("ok", true).put("context", snapshot));
         return;
       case "search_online_tracks":
+        String query = args.optString("query");
+        if (NearbyHikes.MAP.equals(query) || NearbyHikes.GPS.equals(query))
+        {
+          if (args.length() != 1)
+            done.accept(error("invalid_arguments"));
+          else
+            NearbyHikes.find(context, scope, NearbyHikes.GPS.equals(query), done);
+          return;
+        }
+        OnlineTracks.call(context, name, args, done);
+        return;
       case "import_online_track": OnlineTracks.call(context, name, args, done); return;
       case "search_tracks": TrackQueries.search(args, done); return;
       case "get_weather_forecast": TrackQueries.weather(context, scope, args, done); return;

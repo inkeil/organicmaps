@@ -55,6 +55,26 @@ public class ForecastTest
   }
 
   @Test
+  public void weekendFollowsForecastTimezoneAndRetainsCacheAge() throws Exception
+  {
+    long saturday = Instant.parse("2026-12-04T16:00:00Z").getEpochSecond();
+    JSONObject json = response();
+    JSONArray days = new JSONArray().put(saturday).put(saturday + 86400).put(saturday + 172800);
+    json.getJSONObject("daily").put("time", days).put("weather_code", new JSONArray("[0,3,0]"));
+    json.getJSONObject("hourly").put("time", days);
+    Forecast data = new Forecast(json, 0, 16);
+    Forecast.Point point = new Forecast.Point(40, 116, 500);
+    JSONObject result = AgentForecast.weekend(data, point, Instant.ofEpochSecond(saturday));
+    assertTrue(result.getBoolean("stale"));
+    assertEquals(2, result.getJSONArray("days").length());
+    assertEquals("2026-12-05", result.getJSONArray("days").getJSONObject(0).getString("date"));
+    result = AgentForecast.weekend(data, point, Instant.ofEpochSecond(saturday + 86400));
+    assertEquals(1, result.getJSONArray("days").length());
+    assertEquals("2026-12-06", result.getJSONArray("days").getJSONObject(0).getString("date"));
+    assertEquals("no_cached_forecast", AgentForecast.weekend(null, point, Instant.now()).getString("error"));
+  }
+
+  @Test
   public void arrivalUsesLocalSunriseAcrossMidnightAndRespectsForecastWindow() throws Exception
   {
     Forecast forecast = new Forecast(response(), 0, 7);

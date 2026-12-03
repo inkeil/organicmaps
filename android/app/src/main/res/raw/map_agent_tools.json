@@ -92,7 +92,7 @@
     "type": "function",
     "function": {
       "name": "search_online_tracks",
-      "description": "Search public Waymarked Trails hiking routes by place or route name. Returns OpenStreetMap relation IDs and links; data coverage varies.",
+      "description": "For nearby weekend hikes call with query=nearby:selected around the selected map point, or nearby:gps only when the user requests their device location. Returns saved and public hiking routes with recorded-start distance and available local weekend weather. Compare with user constraints; access and closures need independent confirmation. For other queries search Waymarked Trails by place or route name.",
       "parameters": {
         "type": "object",
         "properties": {

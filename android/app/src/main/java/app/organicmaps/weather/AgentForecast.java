@@ -6,6 +6,8 @@ import android.os.Looper;
 import app.organicmaps.sdk.util.concurrency.ThreadPool;
 import java.io.IOException;
 import java.time.*;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import org.json.*;
@@ -40,6 +42,60 @@ public final class AgentForecast
       JSONObject response = result;
       new Handler(Looper.getMainLooper()).post(() -> done.accept(response));
     });
+  }
+
+  /**
+   * Called from the storage executor. Batch route starts and known summits, then use any cached response on failure.
+   */
+  public static void addWeekendWeather(Context app, List<JSONObject> routes, Instant now) throws JSONException
+  {
+    WeatherStore store = new WeatherStore(app);
+    List<Forecast.Point> points = new ArrayList<>();
+    List<JSONObject> sites = new ArrayList<>();
+    for (JSONObject route : routes)
+    {
+      points.add(new Forecast.Point(route.getDouble("start_lat"), route.getDouble("start_lon"),
+                                    route.optDouble("start_elevation_m")));
+      sites.add(route);
+      JSONObject peak = route.optJSONObject("peak");
+      if (peak != null)
+      {
+        points.add(new Forecast.Point(peak.getDouble("lat"), peak.getDouble("lon"), peak.getDouble("elevation_m")));
+        sites.add(peak);
+      }
+    }
+    try
+    {
+      store.refresh(points);
+    }
+    catch (IOException | JSONException ignored)
+    { /* Route evidence remains available when the forecast provider is unreachable. */
+    }
+    for (int i = 0; i < points.size(); i++)
+    {
+      Forecast.Point point = points.get(i);
+      sites.get(i).put("weekend_weather", weekend(store.read(point), point, now));
+    }
+  }
+
+  static JSONObject weekend(Forecast forecast, Forecast.Point point, Instant now) throws JSONException
+  {
+    JSONObject result = describe(forecast, point, "", now);
+    if (!result.optBoolean("ok"))
+      return result;
+    LocalDate today = forecast.localDate(now.getEpochSecond());
+    LocalDate first =
+        today.getDayOfWeek() == DayOfWeek.SUNDAY ? today : today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+    LocalDate last = first.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+    JSONArray days = result.getJSONArray("days"), weekend = new JSONArray();
+    for (int i = 0; i < days.length(); i++)
+    {
+      JSONObject entry = days.getJSONObject(i);
+      LocalDate date = LocalDate.parse(entry.getString("date"));
+      if (!date.isBefore(first) && !date.isAfter(last))
+        weekend.put(entry);
+    }
+    return weekend.length() == 0 ? error("weekend_out_of_forecast_range") : result.put("days", weekend);
   }
 
   private static JSONObject error(String code)

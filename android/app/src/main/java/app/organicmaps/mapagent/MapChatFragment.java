@@ -51,6 +51,9 @@ public final class MapChatFragment extends Fragment
         v, WindowInsetUtils.PaddingInsetsListener.allSides(WindowInsetUtils.TYPE_SAFE_DRAWING));
     model = new ViewModelProvider(this).get(MapChatModel.class);
     model.bind(MapToolContext.restore(requireArguments()));
+    if (saved == null && model.scope().forecastDate() != null && !model.pending() && !model.archiveOnly()
+        && android.text.TextUtils.isEmpty(model.draft()))
+      model.draft(getString(R.string.agent_prompt_forecast_date, model.scope().forecastDate()));
     input = v.findViewById(R.id.chat_draft);
     send = v.findViewById(R.id.chat_send);
     ChatMessagesAdapter adapter = new ChatMessagesAdapter(requireContext());
@@ -119,7 +122,7 @@ public final class MapChatFragment extends Fragment
       }
       public void afterTextChanged(Editable text) {}
     });
-    for (int id : new int[] {R.id.chat_prompt_weather, R.id.chat_prompt_tracks})
+    for (int id : new int[] {R.id.chat_prompt_weather, R.id.chat_prompt_tracks, R.id.chat_prompt_outdoors})
       v.findViewById(id).setOnClickListener(b -> submit(((TextView) b).getText().toString()));
     TextView status = v.findViewById(R.id.chat_status);
     model.status().observe(getViewLifecycleOwner(), id -> {
@@ -194,6 +197,8 @@ public final class MapChatFragment extends Fragment
       coordinates.setText(scope.selectedMeters() < 0
                               ? position
                               : getString(R.string.agent_track_coordinates, position, scope.selectedMeters() / 1000));
+      if (scope.forecastDate() != null)
+        coordinates.append(" · " + scope.forecastDate());
       location.setOnClickListener(v -> {
         Uri pin = Uri.parse("om://map")
                       .buildUpon()
@@ -218,8 +223,13 @@ public final class MapChatFragment extends Fragment
     location.setClickable(located);
     ((TextView) root.findViewById(R.id.chat_prompt_weather))
         .setText(scope.source().equals("track") ? R.string.agent_prompt_track_weather : R.string.agent_prompt_weather);
+    if (scope.forecastDate() != null)
+      ((TextView) root.findViewById(R.id.chat_prompt_weather))
+          .setText(getString(R.string.agent_prompt_forecast_date, scope.forecastDate()));
     ((TextView) root.findViewById(R.id.chat_prompt_tracks))
         .setText(scope.source().equals("track") ? R.string.agent_prompt_pace : R.string.agent_prompt_tracks);
+    ((TextView) root.findViewById(R.id.chat_prompt_outdoors))
+        .setText(scope.source().equals("track") ? R.string.agent_prompt_climb : R.string.agent_prompt_weekend);
     root.findViewById(R.id.chat_composer).setVisibility(model.archiveOnly() ? View.GONE : View.VISIBLE);
     input.setText(model.draft());
     input.setSelection(input.length());

@@ -36,6 +36,8 @@ final class ChatArchive
   {
     String key = scope.source() + "/"
                + (scope.trackId() >= 0 ? scope.process() + "/" + scope.trackId() : scope.lat() + "/" + scope.lon());
+    if (scope.forecastDate() != null)
+      key += "/" + scope.forecastDate() + "/" + scope.altitude();
     // Two selections on the same track may be kilometers apart, including on an out-and-back route.
     if (scope.source().equals("track"))
       key += "/" + scope.selectedMeters() + "/" + scope.lat() + "/" + scope.lon();

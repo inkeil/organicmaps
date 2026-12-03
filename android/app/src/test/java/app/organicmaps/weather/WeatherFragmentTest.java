@@ -125,6 +125,19 @@ public class WeatherFragmentTest
     assertFalse(reopened.isShowing());
   }
 
+  private void assertAsksAboutLastDay(double lat, double lon, double altitude)
+  {
+    find(frame, host.getString(R.string.weather_ask_day)).performClick();
+    var intent = Shadows.shadowOf(host).getNextStartedActivity();
+    assertEquals(app.organicmaps.mapagent.MapChatActivity.class.getName(), intent.getComponent().getClassName());
+    assertEquals("forecast_point", intent.getStringExtra("source"));
+    assertEquals(LocalDate.now(ZoneOffset.UTC).plusDays(15).toString(), intent.getStringExtra("forecast_date"));
+    assertEquals(lat, intent.getDoubleExtra("lat", 0), 0);
+    assertEquals(lon, intent.getDoubleExtra("lon", 0), 0);
+    assertEquals(altitude, intent.getDoubleExtra("altitude", 0), 0);
+    assertFalse(intent.getStringExtra("title").isEmpty());
+  }
+
   @Test
   public void pointOpensFromDiskWithHourlyWeatherAndLocalDaylight() throws Exception
   {
@@ -142,6 +155,7 @@ public class WeatherFragmentTest
       assertNotNull(find(frame, host.getString(R.string.weather_day_range, "15", "25", "15")));
       assertNotNull(find(frame, "00:00"));
       assertNotNull(find(frame, "23:00"));
+      assertAsksAboutLastDay(40, 116, Double.NaN);
       frame.findViewById(R.id.weather_close).performClick();
       host.getSupportFragmentManager().executePendingTransactions();
       assertNull(find(frame, host.getString(R.string.weather_hourly)));
@@ -177,6 +191,7 @@ public class WeatherFragmentTest
               -> WeatherRefreshWorker.schedule(any(), argThat(points -> points.size() == 3), anyLong(), anyLong()),
           atLeastOnce());
       assertDaylight("06:15", "18:00");
+      assertAsksAboutLastDay(40.05, 116, 810);
     }
   }
 

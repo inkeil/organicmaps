@@ -14,7 +14,8 @@ import org.json.*;
 
 /** A selection captured when the user opens the sheet. Panning the map cannot retarget a later call. */
 public record MapToolContext(String source, String title, double lat, double lon, long trackId, double length,
-                             double selectedMeters, String process, @Nullable String climbs)
+                             double selectedMeters, String process, @Nullable String climbs,
+                             @Nullable String forecastDate, double altitude)
 {
   private static final String PROCESS = UUID.randomUUID().toString();
 
@@ -22,6 +23,17 @@ public record MapToolContext(String source, String title, double lat, double lon
                         double selectedMeters, String process)
   {
     this(source, title, lat, lon, trackId, length, selectedMeters, process, null);
+  }
+
+  MapToolContext(String source, String title, double lat, double lon, long trackId, double length,
+                 double selectedMeters, String process, @Nullable String climbs)
+  {
+    this(source, title, lat, lon, trackId, length, selectedMeters, process, climbs, null, Double.NaN);
+  }
+
+  public static MapToolContext weather(String title, double lat, double lon, double altitude, java.time.LocalDate day)
+  {
+    return new MapToolContext("forecast_point", title, lat, lon, -1, 0, -1, PROCESS, null, day.toString(), altitude);
   }
 
   static MapToolContext capture(@Nullable MapObject object)
@@ -84,6 +96,10 @@ public record MapToolContext(String source, String title, double lat, double lon
   {
     JSONObject result =
         new JSONObject().put("source", source).put("title", title).put("latitude", lat).put("longitude", lon);
+    if (forecastDate != null)
+      result.put("forecast_local_date", forecastDate);
+    if (Double.isFinite(altitude))
+      result.put("elevation_m", altitude);
     if (source.equals("track"))
     {
       result.put("length_m", length);
@@ -109,6 +125,8 @@ public record MapToolContext(String source, String title, double lat, double lon
         .put("length", length)
         .put("distance", selectedMeters)
         .put("climbs", climbs)
+        .put("forecast_date", forecastDate)
+        .put("altitude", Double.isFinite(altitude) ? Double.valueOf(altitude) : null)
         .put("process", process);
   }
 
@@ -116,7 +134,8 @@ public record MapToolContext(String source, String title, double lat, double lon
   {
     return new MapToolContext(o.getString("source"), o.optString("title"), o.getDouble("lat"), o.getDouble("lon"),
                               o.getLong("track"), o.getDouble("length"), o.getDouble("distance"),
-                              o.getString("process"), o.optString("climbs", null));
+                              o.getString("process"), o.optString("climbs", null), o.optString("forecast_date", null),
+                              o.optDouble("altitude", Double.NaN));
   }
 
   public Bundle bundle()
@@ -131,6 +150,8 @@ public record MapToolContext(String source, String title, double lat, double lon
     b.putDouble("distance", selectedMeters);
     b.putString("process", process);
     b.putString("climbs", climbs);
+    b.putString("forecast_date", forecastDate);
+    b.putDouble("altitude", altitude);
     return b;
   }
 
@@ -138,6 +159,7 @@ public record MapToolContext(String source, String title, double lat, double lon
   {
     return new MapToolContext(b.getString("source"), b.getString("title"), b.getDouble("lat"), b.getDouble("lon"),
                               b.getLong("track"), b.getDouble("length"), b.getDouble("distance"),
-                              b.getString("process"), b.getString("climbs"));
+                              b.getString("process"), b.getString("climbs"), b.getString("forecast_date"),
+                              b.getDouble("altitude", Double.NaN));
   }
 }

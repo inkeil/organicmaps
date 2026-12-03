@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:id="@+id/place_page_outdoor_actions" android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="2dp" android:paddingBottom="6dp"
+  android:gravity="center_vertical" android:baselineAligned="false">
+  <com.google.android.material.button.MaterialButton android:id="@+id/place_page_weather" style="@style/PlaceOutdoorAction"
+    android:text="@string/weather_here" android:textColor="@color/weather_accent" app:backgroundTint="@color/weather_card"
+    app:strokeColor="@color/weather_rule" app:strokeWidth="1dp" app:icon="@drawable/ic_weather" app:iconTint="@null" />
+  <com.google.android.material.button.MaterialButton android:id="@+id/place_page_assistant" style="@style/PlaceOutdoorAction"
+    android:layout_marginStart="8dp" android:text="@string/agent_ask_place" android:textColor="@color/chat_on_accent"
+    app:backgroundTint="@color/chat_accent" app:icon="@drawable/ic_map_chat" app:iconTint="@color/chat_on_accent" />
+</LinearLayout>

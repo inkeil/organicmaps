@@ -46,6 +46,8 @@
           android:text="@string/agent_prompt_weather" app:icon="@drawable/ic_weather" app:iconTint="@null" />
         <com.google.android.material.button.MaterialButton android:id="@+id/chat_prompt_tracks" style="@style/ChatPrompt"
           android:text="@string/agent_prompt_tracks" app:icon="@drawable/ic_bookmarks_and_tracks" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/chat_prompt_outdoors" style="@style/ChatPrompt"
+          android:text="@string/agent_prompt_weekend" app:icon="@drawable/ic_chat_pin" />
       </LinearLayout>
     </androidx.core.widget.NestedScrollView>
   </FrameLayout>

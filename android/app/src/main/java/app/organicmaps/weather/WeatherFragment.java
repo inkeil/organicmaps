@@ -21,6 +21,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.*;
 import app.organicmaps.R;
+import app.organicmaps.mapagent.MapChatActivity;
+import app.organicmaps.mapagent.MapToolContext;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.*;
 import app.organicmaps.sdk.util.NetworkPolicy;
@@ -540,6 +542,22 @@ public final class WeatherFragment extends Fragment
                                    : onDate(viewTime, day, calendar.zone);
                      render();
                    });
+    long stopTime = track ? Forecast.arrival(departure, minutes, stop.distance(), length) : viewTime;
+    Forecast.Day selectedDay = shown == null ? null : shown.dayAt(stopTime);
+    if (selectedDay != null)
+    {
+      String pointName = track ? location + " · " + getString(stop.label()) : location;
+      Button ask = button(getString(R.string.weather_ask_day), () -> {
+        var p = stop.point();
+        var scope = MapToolContext.weather(pointName, p.lat(), p.lon(), p.altitude(), selectedDay.date());
+        startActivity(new Intent(requireContext(), MapChatActivity.class).putExtras(scope.bundle()));
+      });
+      ask.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_map_chat, 0, 0, 0);
+      ask.setCompoundDrawablePadding(dp(8));
+      androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
+          ask, android.content.res.ColorStateList.valueOf(ask.getCurrentTextColor()));
+      panel.addView(ask);
+    }
     if (track)
     {
       panel.addView(
@@ -568,9 +586,8 @@ public final class WeatherFragment extends Fragment
     }
     if (shown != null)
     {
-      Forecast.Day day = shown.dayAt(track ? Forecast.arrival(departure, minutes, stop.distance(), length) : viewTime);
-      if (day != null)
-        addHourly(panel, shown, day);
+      if (selectedDay != null)
+        addHourly(panel, shown, selectedDay);
       panel.addView(text(getString(R.string.weather_updated, stamp(shown.fetched / 1000, shown.zone)), 13, false));
     }
     addSource();

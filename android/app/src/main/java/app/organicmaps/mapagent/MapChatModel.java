@@ -244,6 +244,17 @@ public final class MapChatModel extends AndroidViewModel
     }
   }
 
+  // Existing paired gateways already expose these tool signatures. Store the wire message once so retries are
+  // identical.
+  static String phoneQuestion(String question)
+  {
+    String tools = "手机地图工具提示：推荐附近徒步路线时用 search_online_tracks。"
+                 + "从所选点或地图中心出发用 nearby:selected，仅在用户要求从本人位置出发时用 nearby:gps。"
+                 + "按实际里程、爬升和周末天气比较；车程、路况或海拔缺失时说明未知。"
+                 + "轨迹爬升和分段节奏用 get_map_context，指定日期的天气用 get_weather_forecast。";
+    return tools.length() + 2 + question.length() <= 6000 ? tools + "\n\n" + question : question;
+  }
+
   void send(MapToolContext scope, String question)
   {
     if (running || archiveOnly)
@@ -262,7 +273,7 @@ public final class MapChatModel extends AndroidViewModel
       if (state.get("session") == null)
         state.set("session", UUID.randomUUID().toString());
       state.set("rid", UUID.randomUUID().toString());
-      state.set("message", question);
+      state.set("message", phoneQuestion(question));
       append(true, question);
       state.set("receipt", "");
       state.set("draft", "");

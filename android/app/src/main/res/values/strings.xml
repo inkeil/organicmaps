@@ -987,6 +987,12 @@
     <string name="weather_duration_error">Enter 0 to %d hours</string>
     <string name="weather_hourly">Hourly forecast</string>
     <string name="weather_days">Daily forecasts (%d)</string>
+    <string name="weather_day_today">Today</string>
+    <string name="weather_day_tomorrow">Tomorrow</string>
+    <string name="weather_daily_rain">Rain chance %s%%</string>
+    <string name="weather_daily_low">Low %s °C</string>
+    <string name="weather_daily_high">High %s °C</string>
+    <string name="weather_daily_gust">Max gust %s km/h</string>
     <string name="weather_day_range">%1$s–%2$s °C · Max rain chance %3$s%%</string>
     <string name="weather_rain_probability">Rain chance</string>
     <string name="weather_wind_gust">Wind gusts</string>

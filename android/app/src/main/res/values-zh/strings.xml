@@ -986,6 +986,12 @@
     <string name="weather_duration_error">请输入 0 至 %d 小时</string>
     <string name="weather_hourly">逐小时预报</string>
     <string name="weather_days">逐日预报（%d 天）</string>
+    <string name="weather_day_today">今天</string>
+    <string name="weather_day_tomorrow">明天</string>
+    <string name="weather_daily_rain">降水概率 %s%%</string>
+    <string name="weather_daily_low">最低 %s °C</string>
+    <string name="weather_daily_high">最高 %s °C</string>
+    <string name="weather_daily_gust">最大阵风 %s km/h</string>
     <string name="weather_day_range">%1$s 至 %2$s °C · 最高降水概率 %3$s%%</string>
     <string name="weather_rain_probability">降水概率</string>
     <string name="weather_wind_gust">阵风</string>

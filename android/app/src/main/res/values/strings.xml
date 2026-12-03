@@ -1013,6 +1013,14 @@
     <string name="weather_round_trip">Start / finish</string>
     <string name="weather_cache_track">Cache forecasts along track</string>
     <string name="agent_title">Map assistant</string>
+    <string name="agent_prompt_weather">Will it rain here tomorrow?</string>
+    <string name="agent_prompt_track_weather">What is the forecast along this track?</string>
+    <string name="agent_prompt_tracks">Which tracks have I saved?</string>
+    <string name="agent_history_title">Chat history</string>
+    <string name="agent_history_empty">Your conversations will appear here.</string>
+    <string name="agent_history_readonly">Saved conversation · read only</string>
+    <string name="agent_fetch_weather">Checking the forecast…</string>
+    <string name="agent_using_tool">Checking map data…</string>
     <string name="agent_ask_track">Ask about this track</string>
     <string name="agent_map_center">Map center</string>
     <string name="agent_track_summary">%1$s · %2$.2f km</string>
@@ -1042,6 +1050,7 @@
     <string name="agent_attached">GPX attached · Replace</string>
     <string name="agent_setup_needed">Connect to your map assistant to start chatting.</string>
     <string name="agent_contacting">Waiting for the map assistant…</string>
+    <string name="agent_responding">Replying…</string>
     <string name="agent_model_failed">The assistant could not finish this turn.</string>
     <string name="agent_disconnected">Connection interrupted. Retry to resume this request.</string>
     <string name="agent_unauthorized">Access denied. Check the connection token.</string>

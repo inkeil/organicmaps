@@ -1012,6 +1012,14 @@
     <string name="weather_round_trip">起终点</string>
     <string name="weather_cache_track">缓存沿途预报</string>
     <string name="agent_title">地图助手</string>
+    <string name="agent_prompt_weather">这里明天会下雨吗？</string>
+    <string name="agent_prompt_track_weather">这条轨迹沿途天气怎么样？</string>
+    <string name="agent_prompt_tracks">我收藏了哪些轨迹？</string>
+    <string name="agent_history_title">历史对话</string>
+    <string name="agent_history_empty">聊过的内容会保存在这里。</string>
+    <string name="agent_history_readonly">已保存的历史对话 · 仅供阅读</string>
+    <string name="agent_fetch_weather">正在查询天气…</string>
+    <string name="agent_using_tool">正在读取地图数据…</string>
     <string name="agent_ask_track">问这条轨迹</string>
     <string name="agent_map_center">地图中心</string>
     <string name="agent_track_summary">%1$s · %2$.2f 公里</string>
@@ -1041,6 +1049,7 @@
     <string name="agent_attached">已选 GPX · 更换</string>
     <string name="agent_setup_needed">请先设置地图助手服务连接。</string>
     <string name="agent_contacting">正在等待地图助手…</string>
+    <string name="agent_responding">正在回复…</string>
     <string name="agent_model_failed">助手未能完成本轮对话。</string>
     <string name="agent_disconnected">连接中断，点重试可继续本次请求。</string>
     <string name="agent_unauthorized">认证失败，请检查服务访问令牌。</string>

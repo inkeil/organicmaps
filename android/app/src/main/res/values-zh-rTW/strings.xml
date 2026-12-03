@@ -1019,6 +1019,10 @@
     <string name="agent_prompt_weather">這裡明天會下雨嗎？</string>
     <string name="agent_prompt_track_weather">這條軌跡沿途天氣怎麼樣？</string>
     <string name="agent_prompt_tracks">我收藏了哪些軌跡？</string>
+    <string name="agent_prompt_pace">幫我規劃這條軌跡的徒步節奏</string>
+    <string name="agent_local_climb">爬升最多的 %1$.0f 公尺：第 %2$.2f–%3$.2f 公里，累計爬升 %4$.0f 公尺</string>
+    <string name="agent_local_pace">按平路每小時 4 公里估算：行走 %1$d 分鐘，休息 %2$d 分鐘</string>
+    <string name="agent_climb_missing">缺少海拔資料，用時僅按距離估算</string>
     <string name="agent_history_title">歷史對話</string>
     <string name="agent_history_empty">聊過的內容會儲存在這裡。</string>
     <string name="agent_history_readonly">已儲存的歷史對話 · 僅供閱讀</string>

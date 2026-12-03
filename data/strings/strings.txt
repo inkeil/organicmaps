@@ -47398,6 +47398,54 @@ en = Map assistant
 zh-Hans = 地图助手
 zh-Hant = 地圖助手
 
+[agent_prompt_weather]
+tags = android-app
+en = Will it rain here tomorrow?
+zh-Hans = 这里明天会下雨吗？
+zh-Hant = 這裡明天會下雨嗎？
+
+[agent_prompt_track_weather]
+tags = android-app
+en = What is the forecast along this track?
+zh-Hans = 这条轨迹沿途天气怎么样？
+zh-Hant = 這條軌跡沿途天氣怎麼樣？
+
+[agent_prompt_tracks]
+tags = android-app
+en = Which tracks have I saved?
+zh-Hans = 我收藏了哪些轨迹？
+zh-Hant = 我收藏了哪些軌跡？
+
+[agent_history_title]
+tags = android-app
+en = Chat history
+zh-Hans = 历史对话
+zh-Hant = 歷史對話
+
+[agent_history_empty]
+tags = android-app
+en = Your conversations will appear here.
+zh-Hans = 聊过的内容会保存在这里。
+zh-Hant = 聊過的內容會儲存在這裡。
+
+[agent_history_readonly]
+tags = android-app
+en = Saved conversation · read only
+zh-Hans = 已保存的历史对话 · 仅供阅读
+zh-Hant = 已儲存的歷史對話 · 僅供閱讀
+
+[agent_fetch_weather]
+tags = android-app
+en = Checking the forecast…
+zh-Hans = 正在查询天气…
+zh-Hant = 正在查詢天氣…
+
+[agent_using_tool]
+tags = android-app
+en = Checking map data…
+zh-Hans = 正在读取地图数据…
+zh-Hant = 正在讀取地圖資料…
+
 [agent_ask_track]
 tags = android-app
 en = Ask about this track
@@ -47571,6 +47619,12 @@ tags = android-app
 en = Waiting for the map assistant…
 zh-Hans = 正在等待地图助手…
 zh-Hant = 正在等待地圖助手…
+
+[agent_responding]
+tags = android-app
+en = Replying…
+zh-Hans = 正在回复…
+zh-Hant = 正在回覆…
 
 [agent_model_failed]
 tags = android-app

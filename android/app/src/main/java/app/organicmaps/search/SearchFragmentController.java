@@ -384,12 +384,6 @@ public class SearchFragmentController extends Fragment implements SearchFragment
   }
 
   @Override
-  public void onMapAssistantClicked()
-  {
-    ((MwmActivity) requireActivity()).showMapAssistant(null);
-  }
-
-  @Override
   public void onChooseOnMapClicked()
   {
     // Closes the search sheet on its way in; the pending POI pick survives and the crosshair commits into it.

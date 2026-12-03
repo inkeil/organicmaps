@@ -7,12 +7,41 @@
   android:clipChildren="false"
   android:clipToPadding="false"
   android:orientation="vertical">
-  <app.organicmaps.maplayer.LayersButton
-    android:id="@+id/layers_button"
-    style="@style/MwmWidget.MapButton"
-    android:contentDescription="@string/layers_title"
-    android:tint="?accentColorSelector"
-    app:srcCompat="@drawable/ic_layers" />
+  <LinearLayout
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+    <app.organicmaps.maplayer.LayersButton
+      android:id="@+id/layers_button"
+      style="@style/MwmWidget.MapButton"
+      android:contentDescription="@string/layers_title"
+      android:tint="?accentColorSelector"
+      app:srcCompat="@drawable/ic_layers" />
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/map_chat_button"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="8dp"
+      android:minWidth="0dp"
+      android:minHeight="48dp"
+      android:insetTop="3dp"
+      android:insetBottom="3dp"
+      android:paddingStart="14dp"
+      android:paddingEnd="14dp"
+      android:text="@string/agent_title"
+      android:textSize="15sp"
+      android:maxLines="1"
+      android:textAllCaps="false"
+      android:letterSpacing="0"
+      android:textColor="@color/chat_on_accent"
+      app:cornerRadius="24dp"
+      app:backgroundTint="@color/chat_accent"
+      app:icon="@drawable/ic_map_chat"
+      app:iconSize="20dp"
+      app:iconPadding="6dp"
+      app:iconTint="@color/chat_on_accent" />
+  </LinearLayout>
   <com.google.android.material.floatingactionbutton.FloatingActionButton
     android:id="@+id/weather_button"
     style="@style/MwmWidget.MapButton"

@@ -9,6 +9,8 @@ import androidx.lifecycle.*;
 import app.organicmaps.R;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
 import org.json.*;
@@ -23,64 +25,140 @@ public final class MapChatModel extends AndroidViewModel
   private AtomicFile sessionFile;
   private String identity = "";
 
-  void bind(MapToolContext scope)
+  private final MutableLiveData<List<ChatArchive.Message>> messages = new MutableLiveData<>(List.of());
+  private final MutableLiveData<String> preview = new MutableLiveData<>("");
+  private static final String[] TURN_KEYS = {"session",    "rid",          "message", "receipt",
+                                             "attachment", "attachmentId", "draft"};
+  private MapToolContext initialScope;
+  private MapToolContext scope;
+  private boolean archiveOnly;
+  private long updated;
+
+  void bind(MapToolContext selection)
   {
-    MapGateway gateway = MapGateway.load(getApplication());
-    String scopeKey =
-        scope.source() + "/"
-        + (scope.trackId() >= 0 ? scope.process() + "/" + scope.trackId() : scope.lat() + "/" + scope.lon());
-    File directory = new File(getApplication().getNoBackupFilesDir(), "map-conversations");
-    if (!directory.isDirectory() && !directory.mkdirs())
+    if (scope != null)
       return;
-    sessionFile = new AtomicFile(
-        new File(directory, UUID.nameUUIDFromBytes(scopeKey.getBytes(StandardCharsets.UTF_8)).toString()));
-    identity = gateway == null ? "" : gateway.identity();
-    if (state.get("session") != null)
-    {
-      if (!identity.equals(state.get("gatewayIdentity")))
-        newConnection();
+    initialScope = selection;
+    String id = state.get("archiveId");
+    if (id != null && openHistory(id))
       return;
-    }
+    scope = selection;
+    identity = currentIdentity();
+    File dir = ChatArchive.directory(getApplication());
+    if (!dir.isDirectory() && !dir.mkdirs())
+      return;
+    sessionFile = sessionFor(dir);
     try
     {
-      JSONObject saved = new JSONObject(new String(sessionFile.readFully(), StandardCharsets.UTF_8));
-      if (!identity.equals(saved.optString("gatewayIdentity")))
-        return;
-      for (String k : new String[] {"gatewayIdentity", "session", "rid", "message", "history", "receipt", "attachment",
-                                    "attachmentId", "draft"})
-        if (saved.has(k))
-          state.set(k, saved.getString(k));
+      JSONObject data = ChatArchive.read(sessionFile);
+      if (identity.equals(data.optString("gatewayIdentity")))
+        load(data);
     }
     catch (IOException | JSONException ignored)
     { /* First visit to this map selection. */
     }
   }
 
+  private AtomicFile sessionFor(File directory)
+  {
+    String key = ChatArchive.key(scope);
+    AtomicFile legacy = new AtomicFile(new File(directory, key));
+    try
+    {
+      if (identity.equals(ChatArchive.read(legacy).optString("gatewayIdentity")))
+        return legacy;
+    }
+    catch (IOException | JSONException ignored)
+    { /* No conversation in the older, selection-only format. */
+    }
+    String id = UUID.nameUUIDFromBytes((key + "/" + identity).getBytes(StandardCharsets.UTF_8)).toString();
+    return new AtomicFile(new File(directory, id));
+  }
+
+  private String currentIdentity()
+  {
+    MapGateway gateway = MapGateway.load(getApplication());
+    return gateway == null ? "" : gateway.identity();
+  }
+
+  MapToolContext scope()
+  {
+    return scope;
+  }
+  boolean archiveOnly()
+  {
+    return archiveOnly;
+  }
+  LiveData<String> preview()
+  {
+    return preview;
+  }
+
+  boolean openHistory(String id)
+  {
+    if (running || !id.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))
+      return false;
+    AtomicFile file = new AtomicFile(new File(ChatArchive.directory(getApplication()), id));
+    try
+    {
+      JSONObject data = ChatArchive.read(file);
+      MapToolContext original = data.has("scope") ? MapToolContext.restore(data.getJSONObject("scope"))
+                                                  : (id.equals(ChatArchive.key(initialScope)) ? initialScope : null);
+      List<ChatArchive.Message> rows = ChatArchive.messages(data);
+      for (String key : TURN_KEYS)
+        state.set(key, null);
+      sessionFile = file;
+      identity = currentIdentity();
+      archiveOnly = original == null || !identity.equals(data.optString("gatewayIdentity"));
+      scope = original == null ? initialScope : original;
+      state.set("archiveId", id);
+      restoreState(data, rows);
+      state.set("status", pending() && !archiveOnly ? R.string.agent_disconnected : 0);
+      return true;
+    }
+    catch (IOException | JSONException e)
+    {
+      return false;
+    }
+  }
+
+  private void load(JSONObject data) throws JSONException
+  {
+    restoreState(data, ChatArchive.messages(data));
+  }
+
+  private void restoreState(JSONObject data, List<ChatArchive.Message> rows)
+  {
+    for (String key : TURN_KEYS)
+      if (data.has(key))
+        state.set(key, data.optString(key));
+    updated = data.optLong("updated", sessionFile.getBaseFile().lastModified());
+    messages.setValue(rows);
+    preview.setValue(pending() ? data.optString("partial") : "");
+  }
+
   private void persist()
   {
-    state.set("gatewayIdentity", identity);
-    if (sessionFile == null)
+    if (sessionFile == null || archiveOnly
+        || (messages.getValue().isEmpty() && !pending() && android.text.TextUtils.isEmpty(draft())
+            && android.text.TextUtils.isEmpty(state.<String>get("attachment")) && !sessionFile.getBaseFile().exists()))
       return;
     try
     {
-      JSONObject data = new JSONObject();
-      for (String k : new String[] {"gatewayIdentity", "session", "rid", "message", "history", "receipt", "attachment",
-                                    "attachmentId", "draft"})
+      JSONObject data = new JSONObject()
+                            .put("gatewayIdentity", identity)
+                            .put("scope", scope.snapshot())
+                            .put("messages", ChatArchive.encode(messages.getValue()))
+                            .put("updated", updated);
+      if (pending())
+        data.put("partial", preview.getValue());
+      for (String k : TURN_KEYS)
       {
         String v = state.get(k);
         if (v != null)
           data.put(k, v);
       }
-      FileOutputStream out = sessionFile.startWrite();
-      try
-      {
-        out.write(data.toString().getBytes(StandardCharsets.UTF_8));
-        sessionFile.finishWrite(out);
-      }
-      catch (IOException e)
-      {
-        sessionFile.failWrite(out);
-      }
+      ChatArchive.write(sessionFile, data);
     }
     catch (IOException | JSONException ignored)
     { /* Rotation still retains SavedStateHandle. */
@@ -96,9 +174,9 @@ public final class MapChatModel extends AndroidViewModel
   {
     return state.getLiveData("status", 0);
   }
-  LiveData<String> transcript()
+  LiveData<List<ChatArchive.Message>> transcript()
   {
-    return state.getLiveData("history", "");
+    return messages;
   }
   LiveData<String> receipt()
   {
@@ -114,7 +192,8 @@ public final class MapChatModel extends AndroidViewModel
   }
   void draft(String value)
   {
-    state.set("draft", value);
+    if (!pending())
+      state.set("draft", value);
     persist();
   }
   boolean busy()
@@ -139,20 +218,28 @@ public final class MapChatModel extends AndroidViewModel
   {
     if (running)
       return;
-    for (String key : new String[] {"session", "rid", "message", "attachmentId"})
-      state.remove(key);
-    state.set("history", "");
+    for (String key : TURN_KEYS)
+      state.set(key, null);
+    state.remove("archiveId");
+    messages.setValue(List.of());
+    preview.setValue("");
     state.set("attachment", "");
     state.set("receipt", "");
     state.set("status", 0);
-    MapGateway gateway = MapGateway.load(getApplication());
-    identity = gateway == null ? "" : gateway.identity();
-    persist();
+    identity = currentIdentity();
+    sessionFile = sessionFor(ChatArchive.directory(getApplication()));
+    try
+    {
+      load(ChatArchive.read(sessionFile));
+    }
+    catch (IOException | JSONException ignored)
+    { /* The new gateway can start a fresh conversation at this location. */
+    }
   }
 
   void send(MapToolContext scope, String question)
   {
-    if (running)
+    if (running || archiveOnly)
       return;
     MapGateway gateway = MapGateway.load(getApplication());
     if (gateway == null)
@@ -169,9 +256,10 @@ public final class MapChatModel extends AndroidViewModel
         state.set("session", UUID.randomUUID().toString());
       state.set("rid", UUID.randomUUID().toString());
       state.set("message", question);
-      append(getApplication().getString(R.string.agent_you), question);
+      append(true, question);
       state.set("receipt", "");
-      draft("");
+      state.set("draft", "");
+      persist();
     }
     String session = state.get("session"), rid = state.get("rid"), message = state.get("message");
     String uri = state.get("attachment"), aid = state.get("attachmentId");
@@ -188,6 +276,7 @@ public final class MapChatModel extends AndroidViewModel
     try
     {
       JSONObject base = new JSONObject().put("session", session).put("request", rid);
+      base.put("stream", true);
       JSONObject response = gateway.post("turn", new JSONObject(base.toString()).put("message", message));
       while (!closed)
       {
@@ -200,17 +289,33 @@ public final class MapChatModel extends AndroidViewModel
             running = false;
             state.remove("rid");
             state.remove("message");
+            preview.setValue("");
             if (answer != null)
-              append(getApplication().getString(R.string.agent_title), answer);
+              append(false, answer);
             state.set("status", answer == null ? R.string.agent_model_failed : 0);
             persist();
           });
           return;
         }
+        if (response.has("partial"))
+        {
+          String partial = response.getString("partial");
+          main.post(() -> {
+            if (!closed && !partial.equals(preview.getValue()))
+            {
+              preview.setValue(partial);
+              if (!partial.isEmpty() && !Integer.valueOf(R.string.agent_responding).equals(state.get("status")))
+                state.set("status", R.string.agent_responding);
+            }
+          });
+        }
         JSONArray calls = response.getJSONArray("calls");
         if (calls.length() == 0)
         {
-          Thread.sleep(800);
+          if (response.has("revision"))
+            base.put("after", response.getLong("revision"));
+          else
+            Thread.sleep(800);
           response = gateway.post("poll", base);
           continue;
         }
@@ -224,12 +329,16 @@ public final class MapChatModel extends AndroidViewModel
             result.cancel(false);
             return;
           }
+          state.set("status",
+                    name.equals("get_weather_forecast") ? R.string.agent_fetch_weather : R.string.agent_using_tool);
           MapAgentTools.call(getApplication(), scope, id, name, arguments, file, r -> {
             if (!closed && r.optBoolean("ok") && r.has("reference"))
             {
               state.set("receipt", r.toString());
               persist();
             }
+            if (!closed)
+              state.set("status", R.string.agent_contacting);
             result.complete(r);
           });
         });
@@ -245,6 +354,7 @@ public final class MapChatModel extends AndroidViewModel
         if (!closed)
         {
           running = false;
+          persist();
           state.set("status",
                     "HTTP 401".equals(e.getMessage()) ? R.string.agent_unauthorized : R.string.agent_disconnected);
         }
@@ -252,11 +362,12 @@ public final class MapChatModel extends AndroidViewModel
     }
   }
 
-  private void append(String speaker, String text)
+  private void append(boolean user, String text)
   {
-    String previous = state.get("history");
-    String value = (previous == null || previous.isEmpty() ? "" : previous + "\n\n") + speaker + "\n" + text;
-    state.set("history", value.length() > 45000 ? value.substring(value.length() - 45000) : value);
+    ArrayList<ChatArchive.Message> rows = new ArrayList<>(messages.getValue());
+    rows.add(new ChatArchive.Message(user, text));
+    updated = System.currentTimeMillis();
+    messages.setValue(rows);
   }
 
   @Override

@@ -56,6 +56,26 @@ public record MapToolContext(String source, String title, double lat, double lon
     return result;
   }
 
+  JSONObject snapshot() throws JSONException
+  {
+    return new JSONObject()
+        .put("source", source)
+        .put("title", title)
+        .put("lat", lat)
+        .put("lon", lon)
+        .put("track", trackId)
+        .put("length", length)
+        .put("distance", selectedMeters)
+        .put("process", process);
+  }
+
+  static MapToolContext restore(JSONObject o) throws JSONException
+  {
+    return new MapToolContext(o.getString("source"), o.optString("title"), o.getDouble("lat"), o.getDouble("lon"),
+                              o.getLong("track"), o.getDouble("length"), o.getDouble("distance"),
+                              o.getString("process"));
+  }
+
   public Bundle bundle()
   {
     Bundle b = new Bundle();

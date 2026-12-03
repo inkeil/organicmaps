@@ -74,6 +74,7 @@ vanniktech-maven-publish = "0.37.0"
 vulkan-validation-layers = "1.4.363.0"
 
 [libraries]
+markwon = { module = "io.noties.markwon:core", version = "4.6.2" }
 android-tools-desugaring = { module = "com.android.tools:desugar_jdk_libs", version.ref = "android-tools-desugaring" }
 
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "androidx-annotation" }

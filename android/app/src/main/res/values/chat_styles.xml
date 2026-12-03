@@ -1,0 +1,26 @@
+<resources>
+  <style name="ChatIconButton">
+    <item name="android:layout_width">48dp</item>
+    <item name="android:layout_height">48dp</item>
+    <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+    <item name="android:padding">12dp</item>
+    <item name="android:tint">@color/chat_ink</item>
+    <item name="android:scaleType">centerInside</item>
+  </style>
+  <style name="ChatPrompt" parent="Widget.MaterialComponents.Button.OutlinedButton">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:minHeight">52dp</item>
+    <item name="android:textSize">16sp</item>
+    <item name="android:textAllCaps">false</item>
+    <item name="android:letterSpacing">0</item>
+    <item name="android:gravity">start|center_vertical</item>
+    <item name="android:textColor">@color/chat_ink</item>
+    <item name="backgroundTint">@color/chat_surface</item>
+    <item name="strokeColor">@color/chat_stroke</item>
+    <item name="cornerRadius">16dp</item>
+    <item name="iconTint">@color/chat_accent</item>
+    <item name="iconSize">20dp</item>
+    <item name="iconPadding">12dp</item>
+  </style>
+</resources>

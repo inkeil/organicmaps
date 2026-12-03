@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 
 import android.app.Application;
 import android.os.Looper;
+import androidx.lifecycle.SavedStateHandle;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.*;
@@ -18,6 +19,51 @@ import org.robolectric.annotation.Config;
 @Config(sdk = 34, application = Application.class)
 public class MapChatLiveTest
 {
+  @Test
+  public void streamIntoOneReplyAndReopenFromLocalHistory() throws Exception
+  {
+    String url = System.getenv("MAP_TEST_ENDPOINT"), token = System.getenv("MAP_TEST_TOKEN");
+    Assume.assumeTrue(url != null && token != null);
+    Application app = RuntimeEnvironment.getApplication();
+    MapGateway.from(url, token).save(app);
+    var scope = new MapToolContext("map_center", "", 34, 108, -1, 0, -1, "test");
+    var model = new MapChatModel(app, new SavedStateHandle());
+    var parts = new ArrayList<String>();
+    model.bind(scope);
+    model.preview().observeForever(value -> {
+      if (!value.isEmpty())
+        parts.add(value);
+    });
+    model.send(scope, "用中文写一份约三百字的登山行前准备清单，不需要查询地图。");
+    try
+    {
+      long end = System.currentTimeMillis() + 150000;
+      while (model.busy() && System.currentTimeMillis() < end)
+      {
+        Thread.sleep(25);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+      }
+      assertFalse(model.pending());
+      var transcript = model.transcript().getValue();
+      assertEquals(2, transcript.size());
+      assertFalse(transcript.get(1).user());
+      assertTrue(
+          "Expected in-progress text before completion",
+          parts.stream().anyMatch(
+              text -> text.length() < transcript.get(1).text().length() && transcript.get(1).text().startsWith(text)));
+      assertEquals("", model.preview().getValue());
+      var reopened = new MapChatModel(app, new SavedStateHandle());
+      reopened.bind(new MapToolContext("map_center", "", 35, 110, -1, 0, -1, "test"));
+      assertTrue(reopened.openHistory(ChatArchive.entries(app).get(0).id()));
+      assertEquals(transcript, reopened.transcript().getValue());
+      assertEquals(scope, reopened.scope());
+    }
+    finally
+    {
+      model.onCleared();
+    }
+  }
+
   @Test
   public void askForForecastThenSearchOnlineFromSameConversation() throws Exception
   {

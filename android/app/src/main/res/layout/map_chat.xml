@@ -1,28 +1,63 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
   android:layout_width="match_parent" android:layout_height="match_parent"
-  android:orientation="vertical" android:padding="12dp" android:fitsSystemWindows="true">
-  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-    <Button android:id="@+id/chat_back" android:layout_width="wrap_content" android:layout_height="wrap_content"
-      style="?android:attr/borderlessButtonStyle" android:text="@string/agent_back_map" />
-    <TextView android:id="@+id/chat_context" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-      android:ellipsize="end" android:maxLines="2" android:gravity="center" android:textAppearance="?attr/textAppearanceTitleMedium" />
-    <Button android:id="@+id/chat_settings" android:layout_width="wrap_content" android:layout_height="wrap_content"
-      style="?android:attr/borderlessButtonStyle" android:text="@string/agent_connection" />
+  android:orientation="vertical" android:background="@color/chat_surface" android:focusableInTouchMode="true">
+
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="64dp" android:gravity="center_vertical" android:paddingStart="4dp" android:paddingEnd="4dp">
+    <ImageButton android:id="@+id/chat_back" style="@style/ChatIconButton"
+      android:src="@drawable/ic_chat_back" android:contentDescription="@string/agent_back_map" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+      android:orientation="vertical" android:paddingTop="6dp" android:paddingBottom="6dp">
+      <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/agent_title" android:textSize="21sp" android:textStyle="bold" android:textColor="@color/chat_ink" />
+      <TextView android:id="@+id/chat_context" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="14sp" android:textColor="@color/chat_muted" />
+    </LinearLayout>
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/chat_open_history" style="?android:attr/borderlessButtonStyle"
+      android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:minWidth="48dp"
+      android:text="@string/history" android:textSize="15sp" android:textAllCaps="false" android:letterSpacing="0"
+      android:paddingStart="8dp" android:paddingEnd="8dp" android:drawablePadding="4dp"
+      app:drawableStartCompat="@drawable/ic_chat_history" app:drawableTint="@color/chat_accent" android:textColor="@color/chat_accent" />
+    <ImageButton android:id="@+id/chat_more" style="@style/ChatIconButton"
+      android:src="@drawable/ic_more" android:contentDescription="@string/menu" />
   </LinearLayout>
-  <ScrollView android:id="@+id/chat_scroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-    <TextView android:id="@+id/chat_history" android:layout_width="match_parent" android:layout_height="wrap_content"
-      android:textIsSelectable="true" android:textAppearance="?attr/textAppearanceBodyLarge" android:padding="8dp" />
-  </ScrollView>
-  <Button android:id="@+id/chat_show" android:layout_width="wrap_content" android:layout_height="wrap_content"
-    android:text="@string/search_show_on_map" android:visibility="gone" />
-  <TextView android:id="@+id/chat_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" />
-  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-    <Button android:id="@+id/chat_attach" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-      android:maxLines="2" android:ellipsize="end" android:text="@string/agent_attach" />
-    <Button android:id="@+id/chat_local" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/agent_local_tools" />
+
+  <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@color/chat_canvas">
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/chat_history"
+      android:layout_width="match_parent" android:layout_height="match_parent"
+      android:clipToPadding="false" android:paddingTop="12dp" android:paddingBottom="12dp" />
+    <androidx.core.widget.NestedScrollView android:id="@+id/chat_empty" android:fillViewport="true"
+      android:layout_width="match_parent" android:layout_height="match_parent">
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
+        android:orientation="vertical" android:gravity="center" android:padding="22dp">
+        <com.google.android.material.button.MaterialButton android:id="@+id/chat_prompt_weather" style="@style/ChatPrompt"
+          android:text="@string/agent_prompt_weather" app:icon="@drawable/ic_weather" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/chat_prompt_tracks" style="@style/ChatPrompt"
+          android:text="@string/agent_prompt_tracks" app:icon="@drawable/ic_bookmarks_and_tracks" />
+      </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+  </FrameLayout>
+  <TextView android:id="@+id/chat_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@color/chat_canvas" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingBottom="6dp"
+    android:textSize="14sp" android:textColor="@color/chat_muted" android:visibility="gone" android:accessibilityLiveRegion="polite" />
+  <Button android:id="@+id/chat_show" style="?android:attr/borderlessButtonStyle"
+    android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
+    android:textColor="@color/chat_accent" android:text="@string/search_show_on_map" android:visibility="gone" />
+  <Button android:id="@+id/chat_attached_chip" style="?android:attr/borderlessButtonStyle"
+    android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
+    android:textSize="15sp" android:textColor="@color/chat_accent" android:text="@string/agent_attached" android:visibility="gone" />
+  <LinearLayout android:id="@+id/chat_composer" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="bottom" android:paddingStart="4dp" android:paddingEnd="10dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+    <ImageButton android:id="@+id/chat_attach" style="@style/ChatIconButton"
+      android:src="@drawable/ic_chat_clip" android:contentDescription="@string/agent_attach" />
+    <EditText android:id="@+id/chat_draft" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+      android:minHeight="48dp" android:inputType="textCapSentences|textMultiLine" android:maxLines="4" android:maxLength="6000"
+      android:background="@drawable/chat_input" android:backgroundTint="@null" android:textSize="16sp" android:textColor="@color/chat_ink"
+      android:textColorHint="@color/chat_muted" android:gravity="center_vertical|start" android:paddingStart="14dp" android:paddingEnd="14dp"
+      android:paddingTop="8dp" android:paddingBottom="8dp" android:hint="@string/agent_chat_hint" />
+    <ImageButton android:id="@+id/chat_send" style="@style/ChatIconButton" android:layout_marginStart="6dp"
+      android:background="@drawable/chat_send_bg" android:tint="@color/chat_on_accent" android:src="@drawable/ic_chat_send"
+      android:contentDescription="@string/agent_send" />
   </LinearLayout>
-  <EditText android:id="@+id/chat_draft" android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:inputType="textCapSentences|textMultiLine" android:maxLines="4" android:maxLength="6000" android:hint="@string/agent_chat_hint" />
-  <Button android:id="@+id/chat_send" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/agent_send" />
 </LinearLayout>

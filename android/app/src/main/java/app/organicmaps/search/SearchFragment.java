@@ -266,7 +266,6 @@ public class SearchFragment extends Fragment implements SearchListener, Categori
     // Only while the row stays: dropping the shortcut as the row collapses makes the remaining one jump left.
     if (picking)
       UiUtils.showIf(hasUsableMyPosition() && controller.canPickMyPosition(), mYourLocation);
-    UiUtils.showIf(!controller.isWaitingPoiPick(), requireView().findViewById(R.id.search_map_assistant));
     animatePickerActions(picking);
     final RouteMarkType pickType = controller.getWaitingPoiPickType();
     mToolbarController.setHint(
@@ -432,8 +431,6 @@ public class SearchFragment extends Fragment implements SearchListener, Categori
     ViewGroup root = (ViewGroup) view;
     mPager = root.findViewById(R.id.pages);
 
-    root.findViewById(R.id.search_map_assistant)
-        .setOnClickListener(v -> mSearchFragmentListener.onMapAssistantClicked());
     mToolbarController = new ToolbarController(view);
     mTabLayout = root.findViewById(R.id.tabs);
     mTabFrame = root.findViewById(R.id.tab_frame);
@@ -963,7 +960,6 @@ public class SearchFragment extends Fragment implements SearchListener, Categori
     void onQuerySubmitted();
     void closeSearch();
     void onChooseOnMapClicked();
-    void onMapAssistantClicked();
   }
 
   private static class LastPosition

@@ -1,0 +1,10 @@
+<resources>
+  <color name="chat_canvas">#141C18</color>
+  <color name="chat_surface">#202C25</color>
+  <color name="chat_ink">#EBF4ED</color>
+  <color name="chat_muted">#AEC1B3</color>
+  <color name="chat_accent">#9BD9B4</color>
+  <color name="chat_on_accent">#103623</color>
+  <color name="chat_tint">#2C4234</color>
+  <color name="chat_stroke">#3A4D40</color>
+</resources>

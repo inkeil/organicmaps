@@ -854,6 +854,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     }
     case toggleMapLayer -> toggleMapLayerBottomSheet();
     case weather -> showWeather(null);
+    case assistant -> showMapAssistant(null);
     case bookmarks -> showBookmarks();
     case search -> showSearch("");
     case menu ->

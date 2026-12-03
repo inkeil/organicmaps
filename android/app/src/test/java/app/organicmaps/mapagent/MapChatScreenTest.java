@@ -1,0 +1,124 @@
+package app.organicmaps.mapagent;
+
+import static org.junit.Assert.*;
+
+import android.app.Application;
+import android.content.Context;
+import android.graphics.*;
+import android.text.Spanned;
+import android.view.*;
+import android.widget.*;
+import androidx.fragment.app.FragmentActivity;
+import androidx.recyclerview.widget.RecyclerView;
+import app.organicmaps.R;
+import io.noties.markwon.core.spans.StrongEmphasisSpan;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.UUID;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, application = Application.class, qualifiers = "zh-rCN-w360dp-h780dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class MapChatScreenTest
+{
+  private static void measure(View view, int width, int height)
+  {
+    view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+    view.layout(0, 0, width, height);
+  }
+
+  private static void snapshot(View view, String name) throws Exception
+  {
+    String directory = System.getenv("MAP_CHAT_SCREENSHOTS");
+    if (directory == null)
+      return;
+    Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+    view.draw(new Canvas(bitmap));
+    try (OutputStream out = new FileOutputStream(new File(directory, name + ".png")))
+    {
+      bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+    }
+  }
+
+  @Test
+  public void conversationUsesReadableMessageRowsAndVisibleHistory() throws Exception
+  {
+    try (var host = Robolectric.buildActivity(FragmentActivity.class))
+    {
+      host.get().setTheme(R.style.MwmTheme);
+      var activity = host.setup().get();
+      var scope = new MapToolContext("map_center", "", 34, 108, -1, 0, -1, "test");
+      var gateway = MapGateway.from("https://example.org", "test-only-test-only-test-only-test-only");
+      gateway.save(activity);
+      File dir = ChatArchive.directory(activity);
+      assertTrue(dir.isDirectory() || dir.mkdirs());
+      JSONObject old = new JSONObject()
+                           .put("session", UUID.randomUUID().toString())
+                           .put("gatewayIdentity", gateway.identity())
+                           .put("history", "你\n今天会下雨吗？\n\n地图助手\n今天预计不会下雨。\n\n- "
+                                           + "**气温**：3–12°C\n- **降雨概率**：0%\n- **日落**：17:37");
+      Files.write(new File(dir, ChatArchive.key(scope)).toPath(), old.toString().getBytes(StandardCharsets.UTF_8));
+      MapChatFragment chat = new MapChatFragment();
+      chat.setArguments(scope.bundle());
+      activity.getSupportFragmentManager().beginTransaction().add(android.R.id.content, chat).commitNow();
+      View root = chat.requireView();
+      measure(root, 720, 1480);
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      measure(root, 720, 1480);
+      RecyclerView list = root.findViewById(R.id.chat_history);
+      assertEquals(2, list.getAdapter().getItemCount());
+      TextView answer = list.findViewHolderForAdapterPosition(1).itemView.findViewById(R.id.chat_message_body);
+      assertFalse(answer.getText().toString().contains("**"));
+      assertTrue(answer.getText() instanceof Spanned);
+      assertEquals(3, ((Spanned) answer.getText()).getSpans(0, answer.length(), StrongEmphasisSpan.class).length);
+      assertTrue(answer.getTextSize() >= 16 * root.getResources().getDisplayMetrics().scaledDensity);
+      assertTrue(list.getChildCount() > 0);
+      assertEquals(View.VISIBLE, root.findViewById(R.id.chat_open_history).getVisibility());
+      assertEquals(View.GONE, root.findViewById(R.id.chat_empty).getVisibility());
+      assertFalse(root.findViewById(R.id.chat_send).isEnabled());
+      snapshot(root, "conversation");
+      root.findViewById(R.id.chat_open_history).performClick();
+      chat.getChildFragmentManager().executePendingTransactions();
+      assertTrue(chat.getChildFragmentManager().findFragmentByTag("chat-history") instanceof ChatHistorySheet);
+    }
+  }
+
+  @Test
+  @Config(sdk = 33, qualifiers = "zh-rCN-w640dp-h360dp-land-night-xhdpi")
+  public void darkLandscapeLeavesRoomForConversationAndComposer()
+  {
+    Context ctx = new ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.MwmTheme);
+    View root = LayoutInflater.from(ctx).inflate(R.layout.map_chat, null);
+    measure(root, 1280, 640);
+    TextView draft = root.findViewById(R.id.chat_draft);
+    View header = root.findViewById(R.id.chat_open_history);
+    View history = root.findViewById(R.id.chat_history);
+    assertTrue(ctx.getResources().getColor(R.color.chat_ink, ctx.getTheme())
+               != ctx.getResources().getColor(R.color.chat_surface, ctx.getTheme()));
+    assertTrue(history.getHeight() > header.getHeight());
+    assertTrue(draft.getWidth() > 300);
+    assertTrue(header.getRight() <= root.getWidth());
+  }
+
+  @Test
+  public void homeButtonIsLabeledBesideLayersAndOutsideSearch() throws Exception
+  {
+    Context ctx = new ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.MwmTheme);
+    View map = LayoutInflater.from(ctx).inflate(R.layout.map_buttons_layers, null);
+    measure(map, 600, 260);
+    View layers = map.findViewById(R.id.layers_button);
+    Button chat = map.findViewById(R.id.map_chat_button);
+    assertEquals(ctx.getString(R.string.agent_title), chat.getText());
+    assertTrue(chat.isClickable());
+    assertTrue(chat.getLeft() >= layers.getRight());
+    assertTrue(chat.getHeight() >= 48 * ctx.getResources().getDisplayMetrics().density);
+    snapshot(map, "map-controls");
+  }
+}

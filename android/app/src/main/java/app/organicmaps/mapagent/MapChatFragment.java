@@ -2,17 +2,24 @@ package app.organicmaps.mapagent;
 
 import android.content.Context;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.*;
 import android.widget.*;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.*;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.view.OneShotPreDrawListener;
+import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 import app.organicmaps.R;
 import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
+import app.organicmaps.util.WindowInsetUtils;
 import java.io.IOException;
 import org.json.*;
 
@@ -20,6 +27,8 @@ public final class MapChatFragment extends Fragment
 {
   private MapChatModel model;
   private MapToolContext scope;
+  private EditText input;
+  private ImageButton send;
   private final ActivityResultLauncher<String[]> picker =
       registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
         if (uri != null)
@@ -34,57 +43,98 @@ public final class MapChatFragment extends Fragment
   @Override
   public void onViewCreated(@NonNull View v, @Nullable Bundle saved)
   {
-    scope = MapToolContext.restore(requireArguments());
+    ViewCompat.setOnApplyWindowInsetsListener(
+        v, WindowInsetUtils.PaddingInsetsListener.allSides(WindowInsetUtils.TYPE_SAFE_DRAWING));
     model = new ViewModelProvider(this).get(MapChatModel.class);
-    model.bind(scope);
-    ((TextView) v.findViewById(R.id.chat_context))
-        .setText(scope.title() == null || scope.title().isEmpty() ? getString(R.string.agent_map_center)
-                                                                  : scope.title());
+    model.bind(MapToolContext.restore(requireArguments()));
+    input = v.findViewById(R.id.chat_draft);
+    send = v.findViewById(R.id.chat_send);
+    ChatMessagesAdapter adapter = new ChatMessagesAdapter(requireContext());
+    RecyclerView history = v.findViewById(R.id.chat_history);
+    history.setLayoutManager(new LinearLayoutManager(requireContext()));
+    history.setItemAnimator(null);
+    history.setAdapter(adapter);
     v.findViewById(R.id.chat_back).setOnClickListener(b -> requireActivity().finish());
-    v.findViewById(R.id.chat_settings).setOnClickListener(b -> connection());
-    v.findViewById(R.id.chat_local).setOnClickListener(b -> {
-      MapAssistantSheet sheet = new MapAssistantSheet();
-      sheet.setArguments(scope.bundle());
-      sheet.show(getParentFragmentManager(), "local-tools");
+    v.findViewById(R.id.chat_open_history)
+        .setOnClickListener(b -> new ChatHistorySheet().show(getChildFragmentManager(), "chat-history"));
+    getChildFragmentManager().setFragmentResultListener(ChatHistorySheet.RESULT, getViewLifecycleOwner(),
+                                                        (key, data) -> {
+                                                          if (!model.archiveOnly())
+                                                            model.draft(input.getText().toString());
+                                                          if (model.openHistory(data.getString("id", "")))
+                                                          {
+                                                            updateContext(v);
+                                                            scrollToLatest(history);
+                                                          }
+                                                        });
+    v.findViewById(R.id.chat_more).setOnClickListener(anchor -> {
+      PopupMenu menu = new PopupMenu(requireContext(), anchor);
+      if (!model.archiveOnly())
+        menu.getMenu().add(R.string.agent_local_tools).setOnMenuItemClickListener(item -> {
+          MapAssistantSheet sheet = new MapAssistantSheet();
+          sheet.setArguments(scope.bundle());
+          sheet.show(getParentFragmentManager(), "local-tools");
+          return true;
+        });
+      menu.getMenu()
+          .add(R.string.agent_connection)
+          .setEnabled(!model.archiveOnly())
+          .setOnMenuItemClickListener(item -> {
+            connection();
+            return true;
+          });
+      menu.show();
     });
-    Button attach = v.findViewById(R.id.chat_attach);
-    attach.setOnClickListener(b -> picker.launch(new String[] {"*/*"}));
+    View.OnClickListener attach = b -> picker.launch(new String[] {"*/*"});
+    v.findViewById(R.id.chat_attach).setOnClickListener(attach);
+    v.findViewById(R.id.chat_attached_chip).setOnClickListener(attach);
     model.attachment().observe(
         getViewLifecycleOwner(),
-        uri -> attach.setText(uri == null || uri.isEmpty() ? R.string.agent_attach : R.string.agent_attached));
-    TextView history = v.findViewById(R.id.chat_history);
-    ScrollView scroll = v.findViewById(R.id.chat_scroll);
-    model.transcript().observe(getViewLifecycleOwner(), s -> {
-      history.setText(s);
-      scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        uri
+        -> v.findViewById(R.id.chat_attached_chip)
+               .setVisibility(!model.archiveOnly() && uri != null && !uri.isEmpty() ? View.VISIBLE : View.GONE));
+    model.transcript().observe(getViewLifecycleOwner(), rows -> {
+      boolean follow = history.getScrollState() == RecyclerView.SCROLL_STATE_IDLE && !history.canScrollVertically(1);
+      adapter.setMessages(rows);
+      v.findViewById(R.id.chat_empty).setVisibility(rows.isEmpty() && !model.archiveOnly() ? View.VISIBLE : View.GONE);
+      if (follow)
+        scrollToLatest(history);
     });
-    EditText input = v.findViewById(R.id.chat_draft);
-    if (saved == null && model.draft() != null)
-      input.setText(model.draft());
-    Button send = v.findViewById(R.id.chat_send);
-    send.setOnClickListener(b -> {
-      if (MapGateway.load(requireContext()) == null)
+    model.preview().observe(getViewLifecycleOwner(), text -> {
+      boolean follow = history.getScrollState() == RecyclerView.SCROLL_STATE_IDLE && !history.canScrollVertically(1);
+      adapter.setPartial(text);
+      if (follow)
+        scrollToLatest(history);
+    });
+    send.setOnClickListener(b -> submit(input.getText().toString()));
+    input.addTextChangedListener(new TextWatcher() {
+      public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+      public void onTextChanged(CharSequence text, int start, int before, int count)
       {
-        connection();
-        return;
+        updateSend();
       }
-      model.send(scope, input.getText().toString());
-      if (model.busy())
-        input.setText("");
+      public void afterTextChanged(Editable text) {}
     });
+    for (int id : new int[] {R.id.chat_prompt_weather, R.id.chat_prompt_tracks})
+      v.findViewById(id).setOnClickListener(b -> submit(((TextView) b).getText().toString()));
     TextView status = v.findViewById(R.id.chat_status);
-    model.status().observe(getViewLifecycleOwner(), s -> {
-      status.setText(s == 0 ? (MapGateway.load(requireContext()) == null ? getString(R.string.agent_setup_needed) : "")
-                            : getString(s));
-      attach.setEnabled(!model.pending());
+    model.status().observe(getViewLifecycleOwner(), id -> {
+      int message = model.archiveOnly() ? R.string.agent_history_readonly : id;
+      if (message == 0 && MapGateway.load(requireContext()) == null)
+        message = R.string.agent_setup_needed;
+      status.setText(message == 0 ? "" : getString(message));
+      status.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
       input.setEnabled(!model.pending());
-      send.setEnabled(!model.busy());
-      v.findViewById(R.id.chat_settings).setEnabled(!model.busy());
-      send.setText(model.pending() && !model.busy() ? R.string.agent_retry : R.string.agent_send);
+      v.findViewById(R.id.chat_attach).setEnabled(!model.pending());
+      v.findViewById(R.id.chat_attached_chip).setEnabled(!model.pending());
+      v.findViewById(R.id.chat_more).setEnabled(!model.busy());
+      v.findViewById(R.id.chat_open_history).setEnabled(!model.busy());
+      updateSend();
     });
+    updateContext(v);
     View show = v.findViewById(R.id.chat_show);
     model.receipt().observe(getViewLifecycleOwner(), text -> {
-      show.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+      show.setVisibility(text == null || text.isEmpty() || model.archiveOnly() ? View.GONE : View.VISIBLE);
       show.setOnClickListener(b -> {
         try
         {
@@ -94,6 +144,7 @@ public final class MapChatFragment extends Fragment
           long id = group ? BookmarkManager.nativeFindImportedGpx(ref) : BookmarkManager.nativeFindWaypointRequest(ref);
           if (id < 0)
           {
+            status.setVisibility(View.VISIBLE);
             status.setText(R.string.agent_missing);
             return;
           }
@@ -105,18 +156,74 @@ public final class MapChatFragment extends Fragment
         }
         catch (JSONException e)
         {
+          status.setVisibility(View.VISIBLE);
           status.setText(R.string.agent_failed);
         }
       });
     });
-    if (model.pending() && !model.busy())
+    if (!model.archiveOnly() && model.pending() && !model.busy())
       model.send(scope, "");
+  }
+
+  private void updateContext(View root)
+  {
+    scope = model.scope();
+    String context =
+        scope.title() == null || scope.title().isEmpty() ? getString(R.string.agent_map_center) : scope.title();
+    ((TextView) root.findViewById(R.id.chat_context))
+        .setText(model.archiveOnly() ? getString(R.string.agent_history_title) : context);
+    ((TextView) root.findViewById(R.id.chat_prompt_weather))
+        .setText(scope.source().equals("track") ? R.string.agent_prompt_track_weather : R.string.agent_prompt_weather);
+    root.findViewById(R.id.chat_composer).setVisibility(model.archiveOnly() ? View.GONE : View.VISIBLE);
+    input.setText(model.draft());
+    input.setSelection(input.length());
+    updateSend();
+  }
+
+  private void updateSend()
+  {
+    boolean retry = model.pending() && !model.busy();
+    send.setImageResource(retry ? R.drawable.ic_chat_retry : R.drawable.ic_chat_send);
+    send.setContentDescription(getString(retry ? R.string.agent_retry : R.string.agent_send));
+    send.setEnabled(!model.busy() && (retry || !input.getText().toString().trim().isEmpty()));
+  }
+
+  private void scrollToLatest(RecyclerView list)
+  {
+    LinearLayoutManager layout = (LinearLayoutManager) list.getLayoutManager();
+    int last = layout.getItemCount() - 1;
+    if (last < 0)
+      return;
+    if (layout.findViewByPosition(last) == null)
+      list.scrollToPosition(last);
+    OneShotPreDrawListener.add(list, () -> {
+      View row = layout.findViewByPosition(last);
+      if (row != null && list.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)
+        list.scrollBy(0, Math.max(0, layout.getDecoratedBottom(row) + list.getPaddingBottom() - list.getHeight()));
+    });
+  }
+
+  private void submit(String question)
+  {
+    if (MapGateway.load(requireContext()) == null)
+    {
+      if (!question.equals(input.getText().toString()))
+        input.setText(question);
+      connection();
+      return;
+    }
+    model.send(scope, question);
+    if (model.busy())
+    {
+      input.setText("");
+      scrollToLatest(requireView().findViewById(R.id.chat_history));
+    }
   }
 
   @Override
   public void onStop()
   {
-    if (getView() != null && !model.pending())
+    if (getView() != null && !model.archiveOnly())
       model.draft(((EditText) requireView().findViewById(R.id.chat_draft)).getText().toString());
     super.onStop();
   }

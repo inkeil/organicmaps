@@ -1053,6 +1053,8 @@
     <string name="agent_back_map">Map</string>
     <string name="agent_local_tools">Offline tools</string>
     <string name="agent_connection">Connection</string>
+    <!-- Short label on the map toolbar button that opens assistant chat -->
+    <string name="agent_chat_button">Chat</string>
     <string name="agent_chat_hint">Ask about the map or a track</string>
     <string name="agent_send">Send</string>
     <string name="agent_you">You</string>

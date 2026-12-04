@@ -2,6 +2,7 @@ package app.organicmaps.weather;
 
 import android.content.Context;
 import android.util.AtomicFile;
+import app.organicmaps.mapagent.MapGateway;
 import java.io.*;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -16,9 +17,11 @@ final class WeatherStore
   static final int FORECAST_DAYS = 16;
   static final long FRESH = TimeUnit.HOURS.toMillis(2);
   private final File dir;
+  private final Context context;
 
   WeatherStore(Context context)
   {
+    this.context = context;
     dir = new File(context.getNoBackupFilesDir(), "open-meteo-v1");
   }
 
@@ -106,13 +109,35 @@ final class WeatherStore
 
   private void fetch(List<Forecast.Point> points, boolean known) throws IOException, JSONException
   {
-    List<String> lats = new ArrayList<>(), lons = new ArrayList<>(), heights = new ArrayList<>();
-    for (Forecast.Point p : points)
+    JSONArray batch = new JSONArray();
+    for (Forecast.Point point : points)
     {
-      lats.add(String.format(Locale.ROOT, "%.3f", p.lat()));
-      lons.add(String.format(Locale.ROOT, "%.3f", p.lon()));
+      JSONObject row = new JSONObject()
+                           .put("latitude", Double.parseDouble(String.format(Locale.ROOT, "%.3f", point.lat())))
+                           .put("longitude", Double.parseDouble(String.format(Locale.ROOT, "%.3f", point.lon())));
       if (known)
-        heights.add(Long.toString(Math.round(p.altitude() / 10) * 10));
+        row.put("elevation", Math.round(point.altitude() / 10) * 10);
+      batch.put(row);
+    }
+    JSONObject response = MapGateway.forecast(context, batch);
+    JSONArray rows = response != null ? response.getJSONArray("forecasts") : standalone(batch, known);
+    if (rows.length() != points.size())
+      throw new IOException("Location count mismatch");
+    long now = System.currentTimeMillis();
+    for (int i = 0; i < points.size(); ++i)
+      save(points.get(i), rows.getJSONObject(i), now);
+  }
+
+  private static JSONArray standalone(JSONArray batch, boolean known) throws IOException, JSONException
+  {
+    List<String> lats = new ArrayList<>(), lons = new ArrayList<>(), heights = new ArrayList<>();
+    for (int i = 0; i < batch.length(); i++)
+    {
+      JSONObject p = batch.getJSONObject(i);
+      lats.add(p.getString("latitude"));
+      lons.add(p.getString("longitude"));
+      if (known)
+        heights.add(p.getString("elevation"));
     }
     String url =
         "https://api.open-meteo.com/v1/forecast?latitude=" + String.join(",", lats)
@@ -134,18 +159,11 @@ final class WeatherStore
         for (String line; (line = reader.readLine()) != null;)
           text.append(line);
         Object parsed = new JSONTokener(text.toString()).nextValue();
-        JSONArray list;
-        if (parsed instanceof JSONObject)
-          list = new JSONArray().put(parsed);
-        else if (parsed instanceof JSONArray)
-          list = (JSONArray) parsed;
-        else
-          throw new JSONException("Invalid forecast response");
-        if (list.length() != points.size())
-          throw new JSONException("Location count mismatch");
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < points.size(); ++i)
-          save(points.get(i), list.getJSONObject(i), now);
+        if (parsed instanceof JSONObject single)
+          return new JSONArray().put(single);
+        if (parsed instanceof JSONArray multiple)
+          return multiple;
+        throw new JSONException("Invalid forecast response");
       }
     }
     finally

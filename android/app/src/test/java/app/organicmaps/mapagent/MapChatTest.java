@@ -2,6 +2,7 @@ package app.organicmaps.mapagent;
 import static org.junit.Assert.*;
 
 import android.app.Application;
+import app.organicmaps.sdk.util.concurrency.ThreadPool;
 import android.content.ContextWrapper;
 import android.content.res.AssetManager;
 import androidx.lifecycle.SavedStateHandle;
@@ -56,6 +57,19 @@ public class MapChatTest
                                     "https://example.org?token=x"})
       assertThrows(IOException.class, () -> MapGateway.from(url, TOKEN));
     assertThrows(IOException.class, () -> MapGateway.from("https://example.org", "short"));
+  }
+
+  @Test
+  public void savedNoticeKeepsOriginalCheckTimeAndTrack() throws Exception
+  {
+    Application app = RuntimeEnvironment.getApplication();
+    JSONObject notice = new JSONObject().put("checked_at", "2026-12-04T00:00:00Z").put("place", "North entrance");
+    TrackNotice.save(app, "ridge", notice, "Reopening notice and its source");
+    TrackNotice.save(app, "ridge", new JSONObject(notice.toString()).put("checked_at", "2026-12-03T00:00:00Z"), "Old");
+    ThreadPool.getStorage().submit(() -> {}).get();
+    assertEquals("Reopening notice and its source", TrackNotice.read(app, "ridge").getString("answer"));
+    assertEquals(notice.getString("checked_at"), TrackNotice.read(app, "ridge").getString("checked_at"));
+    assertNull(TrackNotice.read(app, "other"));
   }
 
   @Test

@@ -12,7 +12,7 @@ import java.security.cert.X509Certificate;
 import javax.net.ssl.*;
 import org.json.*;
 
-record MapGateway(String endpoint, String token)
+public record MapGateway(String endpoint, String token)
 {
   static MapGateway from(String endpoint, String token) throws IOException
   {
@@ -61,8 +61,8 @@ record MapGateway(String endpoint, String token)
 
   private static MapGateway bundledProfile(Context ctx)
   {
-    try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-             ctx.getAssets().open("map-assistant/phone-connection"), StandardCharsets.UTF_8)))
+    try (BufferedReader reader = new BufferedReader(
+             new InputStreamReader(ctx.getAssets().open("map-assistant/phone-connection"), StandardCharsets.UTF_8)))
     {
       String address = reader.readLine();
       String token = reader.readLine();
@@ -95,79 +95,107 @@ record MapGateway(String endpoint, String token)
 
   JSONObject post(String action, JSONObject body) throws IOException, JSONException
   {
+    return postPath("/v1/map/" + action, body, 256000);
+  }
+
+  // An unpaired, standalone installation can still use the public weather service.
+  public static JSONObject forecast(Context context, JSONArray points) throws IOException, JSONException
+  {
+    MapGateway gateway = load(context);
+    if (gateway == null)
+    {
+      if (file(context).exists())
+        throw new IOException("invalid_settings");
+      return null;
+    }
+    return gateway.postPath("/v1/weather/forecast", new JSONObject().put("points", points), 2 * 1024 * 1024);
+  }
+
+  private JSONObject postPath(String path, JSONObject body, int maxLength) throws IOException, JSONException
+  {
     int fragment = endpoint.indexOf('#');
     String address = fragment < 0 ? endpoint : endpoint.substring(0, fragment);
-    HttpsURLConnection c =
-        (HttpsURLConnection) new URL(address.replaceAll("/+$", "") + "/v1/map/" + action).openConnection();
+    HttpsURLConnection c = (HttpsURLConnection) new URL(address.replaceAll("/+$", "") + path).openConnection();
     try
     {
       if (fragment >= 0)
+        c.setSSLSocketFactory(pinnedSocketFactory(endpoint.substring(fragment + 8)));
+      c.setInstanceFollowRedirects(false);
+      c.setConnectTimeout(12000);
+      c.setReadTimeout(45000);
+      c.setRequestMethod("POST");
+      c.setDoOutput(true);
+      c.setRequestProperty("Authorization", "Bearer " + token);
+      c.setRequestProperty("Content-Type", "application/json");
+      try (OutputStream os = c.getOutputStream())
       {
-        try
+        os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+      }
+      int status = c.getResponseCode();
+      if (status != 200)
+        throw new IOException("HTTP " + status);
+      try (Reader reader = new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))
+      {
+        StringBuilder result = new StringBuilder();
+        char[] buffer = new char[8192];
+        for (int length; (length = reader.read(buffer)) != -1;)
         {
-          String pin = endpoint.substring(fragment + 8);
-          SSLContext tls = SSLContext.getInstance("TLS");
-          tls.init(null,new TrustManager[]{new X509TrustManager(){
-            public void checkServerTrusted(X509Certificate[] chain,String authType) throws CertificateException
-            {
-              if(chain==null || chain.length==0)throw new CertificateException("Missing certificate");
-              chain[0].checkValidity();
-              try
-              {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded());
-            for (int i = 0; i < digest.length; i++)
-              if ((digest[i] & 255) != Integer.parseInt(pin.substring(i * 2, i * 2 + 2), 16))
-                throw new CertificateException("Certificate fingerprint changed");
-              }
-              catch(java.security.NoSuchAlgorithmException e){
-            throw new CertificateException(e);}
+          if (result.length() + length > maxLength)
+            throw new IOException("response_too_large");
+          result.append(buffer, 0, length);
         }
+        return new JSONObject(result.toString());
+      }
+    }
+    finally
+    {
+      c.disconnect();
+    }
+  }
+
+  private static SSLSocketFactory pinnedSocketFactory(String pin) throws IOException
+  {
+    try
+    {
+      byte[] expected = new byte[32];
+      for (int i = 0; i < expected.length; i++)
+        expected[i] = (byte) Integer.parseInt(pin.substring(i * 2, i * 2 + 2), 16);
+      X509TrustManager trust = new X509TrustManager() {
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException
+        {
+          if (chain == null || chain.length == 0)
+            throw new CertificateException("Missing certificate");
+          chain[0].checkValidity();
+          try
+          {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded());
+            if (!MessageDigest.isEqual(expected, digest))
+              throw new CertificateException("Certificate fingerprint changed");
+          }
+          catch (java.security.NoSuchAlgorithmException e)
+          {
+            throw new CertificateException(e);
+          }
+        }
+        @Override
         public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException
         {
           throw new CertificateException("Client certificates unsupported");
         }
+        @Override
         public X509Certificate[] getAcceptedIssuers()
         {
           return new X509Certificate[0];
         }
-      }
-    },null);
-    c.setSSLSocketFactory(tls.getSocketFactory());
+      };
+      SSLContext tls = SSLContext.getInstance("TLS");
+      tls.init(null, new TrustManager[] {trust}, null);
+      return tls.getSocketFactory();
+    }
+    catch (GeneralSecurityException e)
+    {
+      throw new IOException("TLS configuration", e);
+    }
   }
-  catch (GeneralSecurityException e)
-  {
-    throw new IOException("TLS configuration", e);
-  }
-}
-c.setInstanceFollowRedirects(false);
-c.setConnectTimeout(12000);
-c.setReadTimeout(45000);
-c.setRequestMethod("POST");
-c.setDoOutput(true);
-c.setRequestProperty("Authorization", "Bearer " + token);
-c.setRequestProperty("Content-Type", "application/json");
-try (OutputStream os = c.getOutputStream())
-{
-  os.write(body.toString().getBytes(StandardCharsets.UTF_8));
-}
-int status = c.getResponseCode();
-if (status != 200)
-  throw new IOException("HTTP " + status);
-StringBuilder result = new StringBuilder();
-try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8)))
-{
-  for (String line; (line = r.readLine()) != null;)
-  {
-    result.append(line);
-    if (result.length() > 256000)
-      throw new IOException("response_too_large");
-  }
-}
-return new JSONObject(result.toString());
-}
-finally
-{
-  c.disconnect();
-}
-}
 }

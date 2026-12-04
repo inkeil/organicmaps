@@ -82,6 +82,12 @@ public final class MapAgentTools
         return;
       case "search_online_tracks":
         String query = args.optString("query");
+        if (query.startsWith("notice:"))
+        {
+          // Updated gateways handle notice searches before dispatching phone tools.
+          done.accept(error("trail_search_requires_gateway_update"));
+          return;
+        }
         if (NearbyHikes.MAP.equals(query) || NearbyHikes.GPS.equals(query))
         {
           if (args.length() != 1)

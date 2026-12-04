@@ -47825,6 +47825,18 @@ en = Track offline data
 zh-Hans = 轨迹离线资料
 zh-Hant = 軌跡離線資料
 
+[pack_last_notice]
+tags = android-app
+en = Saved trail notice
+zh-Hans = 上次查询的公告
+zh-Hant = 上次查詢的公告
+
+[pack_notice_checked]
+tags = android-app
+en = Last checked %s
+zh-Hans = 上次核查时间 %s
+zh-Hant = 上次核查時間 %s
+
 [pack_prepare]
 tags = android-app
 en = Prepare offline data

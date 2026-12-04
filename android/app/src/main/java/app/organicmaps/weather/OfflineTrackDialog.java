@@ -8,6 +8,7 @@ import androidx.annotation.*;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.*;
 import app.organicmaps.R;
+import app.organicmaps.mapagent.TrackNotice;
 import app.organicmaps.downloader.MapManagerHelper;
 import app.organicmaps.downloader.OfflineRegionWorker;
 import app.organicmaps.sdk.bookmarks.data.Track;
@@ -35,6 +36,7 @@ public final class OfflineTrackDialog extends DialogFragment
     double[] bounds = track.getOfflineBounds();
     Bundle args = new Bundle();
     args.putString("title", track.getTitle());
+    args.putString("noticeKey", TrackNotice.key(track));
     args.putBoolean("relation", track.isRelationTrack());
     args.putDoubleArray("samples", WeatherFragment.offlineSamples(track));
     ThreadPool.getWorker().execute(() -> {
@@ -105,6 +107,7 @@ public final class OfflineTrackDialog extends DialogFragment
     return new MaterialAlertDialogBuilder(requireContext())
         .setTitle(getString(R.string.pack_title, requireArguments().getString("title", "")))
         .setMessage(R.string.pack_checking)
+        .setNeutralButton(R.string.pack_last_notice, null)
         .setNegativeButton(R.string.close, null)
         .setPositiveButton(R.string.pack_prepare, null)
         .create();
@@ -122,6 +125,7 @@ public final class OfflineTrackDialog extends DialogFragment
   {
     super.onStart();
     var action = ((AlertDialog) requireDialog()).getButton(AlertDialog.BUTTON_POSITIVE);
+    ((AlertDialog) requireDialog()).getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
     action.setEnabled(false);
     action.setOnClickListener(v -> prepare());
     if (autoPrepare)
@@ -181,7 +185,7 @@ public final class OfflineTrackDialog extends DialogFragment
   }
 
   private record
-      Status(List<String> names, int done, int failed, int running, long bytes, int points, int usable, int recent)
+      Status(List<String> names, int done, int failed, int running, long bytes, int points, int usable, int recent, @Nullable JSONObject notice)
   {
     boolean ready()
     {
@@ -206,6 +210,7 @@ public final class OfflineTrackDialog extends DialogFragment
           fresh++;
       }
       final int usable = cached, recent = fresh;
+      JSONObject notice = TrackNotice.read(app, args.getString("noticeKey"));
       UiThread.run(() -> {
         List<String> names = new ArrayList<>();
         List<String> knownIds = new ArrayList<>();
@@ -229,7 +234,7 @@ public final class OfflineTrackDialog extends DialogFragment
         }
         callback.accept(new Status(names, done, failed, running,
                                    MapManager.nativeGetRemainingDownloadSize(knownIds.toArray(new String[0]), true),
-                                   points.size(), usable, recent));
+                                   points.size(), usable, recent, notice));
       });
     });
   }
@@ -257,6 +262,10 @@ public final class OfflineTrackDialog extends DialogFragment
         message += "\n\n" + getString(R.string.pack_pending);
       var dialog = (AlertDialog) requireDialog();
       dialog.setMessage(message);
+      var noticeButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+      noticeButton.setVisibility(status.notice == null ? android.view.View.GONE : android.view.View.VISIBLE);
+      if (status.notice != null)
+        noticeButton.setOnClickListener(v -> TrackNotice.show(requireContext(), status.notice));
       dialog.getButton(AlertDialog.BUTTON_POSITIVE)
           .setEnabled(!status.ready() && (!status.names.isEmpty() || status.points > 0));
       if (!status.ready())

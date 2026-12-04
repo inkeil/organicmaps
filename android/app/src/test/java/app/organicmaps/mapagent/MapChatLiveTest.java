@@ -22,6 +22,28 @@ import org.robolectric.annotation.*;
 public class MapChatLiveTest
 {
   @Test
+  public void pinnedWeatherGatewayReturnsBothPointsInOrder() throws Exception
+  {
+    String url = System.getenv("MAP_TEST_ENDPOINT"), token = System.getenv("MAP_TEST_TOKEN");
+    Assume.assumeTrue(url != null && token != null);
+    Application app = RuntimeEnvironment.getApplication();
+    MapGateway.from(url, token).save(app);
+    JSONArray points = new JSONArray()
+        .put(new JSONObject().put("latitude", 34.26).put("longitude", 108.95).put("elevation", 420))
+        .put(new JSONObject().put("latitude", 40.71).put("longitude", -74.01).put("elevation", 10));
+    JSONArray forecasts = MapGateway.forecast(app, points).getJSONArray("forecasts");
+    assertEquals(2, forecasts.length());
+    assertEquals("Asia/Shanghai", forecasts.getJSONObject(0).getString("timezone"));
+    assertEquals("America/New_York", forecasts.getJSONObject(1).getString("timezone"));
+    for (int i = 0; i < forecasts.length(); ++i)
+    {
+      JSONObject daily = forecasts.getJSONObject(i).getJSONObject("daily");
+      assertEquals(16, daily.getJSONArray("sunrise").length());
+      assertEquals(16, daily.getJSONArray("sunset").length());
+    }
+  }
+
+  @Test
   public void streamIntoOneReplyAndReopenFromLocalHistory() throws Exception
   {
     String url = System.getenv("MAP_TEST_ENDPOINT"), token = System.getenv("MAP_TEST_TOKEN");

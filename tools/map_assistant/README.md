@@ -37,3 +37,11 @@ sudo cat /etc/organicmaps-assistant/phone-connection
 - 选取 GPX 后说「帮我导入这个文件」，或对已保存轨迹说「在第 5 公里标一个水源」。成功后点「在地图上查看」。网络中断可重试同一轮请求；打开「离线工具」可直接使用本地操作。
 - 在服务器运行 `systemctl status organicmaps-assistant` 查看状态。会话及重试记录位于 `/var/lib/organicmaps-assistant`，认证配置位于 `/etc/organicmaps-assistant`。配置使用单个私人访问令牌。
 - 服务回归测试使用 `python3 -m unittest test_server`（本目录，依赖 aiohttp）。Android 的 `MapChatLiveTest` 在设置 `MAP_TEST_ENDPOINT` 和 `MAP_TEST_TOKEN` 后可验证真实 TLS、模型与天气、在线搜索工具，消耗测试提供商的模型额度。
+
+## 天气转发与登山公告
+
+已配对的 Android 客户端通过同一 HTTPS 地址和令牌向 `POST /v1/weather/forecast` 请求预报。请求体形如 `{"points":[{"latitude":34.26,"longitude":108.95,"elevation":420}]}`。每批最多 16 个地点，整批海拔可省略。服务器从 Open-Meteo 获取 16 天逐日和逐小时预报，返回按请求顺序排列的 `forecasts` 数组。地图、聊天、后台离线准备共用手机的缓存和获取时间。此接口独立于模型。升级时先更新服务，再安装手机包。
+
+在已有 VPS 的更新包目录执行 `sudo MAP_SETUP_SEARCH=1 ./install.sh 公网主机名或IP`。安装器保留现有端口、证书、对话和访问令牌，并以隐藏输入提示填写腾讯元宝搜索的**服务 API KEY**。回车可跳过，天气仍可用。已有服务也可在 root 专用的 `/etc/organicmaps-assistant/search.env` 设置 `TENCENTCLOUD_WSA_APIKEY` 并重启服务。腾讯账号需已开通 SearchPro。[腾讯服务密钥说明](https://cloud.tencent.com/document/product/1806/130615)
+
+从轨迹或地图点问“这个登山口周六开放吗？”。工具分别检索管控和恢复公告，从候选来源中读取中国政府部门 HTTPS 网页原文。对其他已核实的景区官网，可在服务环境里设置 `TRAIL_NOTICE_OFFICIAL_HOSTS` 为逗号分隔的精确主机名。原文无法读取时只能给出待核查的线索。结果包含发布网站、链接、搜索核查时间；微信公众号和抖音没有独立检索接口接入。对话历史可离线查看，已保存轨迹最近一次相关查询也能从「轨迹离线资料 → 上次查询的公告」打开。准备地图离线包本身不会触发收费搜索。

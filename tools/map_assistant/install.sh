@@ -40,7 +40,7 @@ if [[ ! -x "$app/codex" || $("$app/codex" --version) != "codex-cli $version" ]];
   install -m 755 "$tmp/codex" "$app/codex.new"
   mv "$app/codex.new" "$app/codex"
 fi
-install -m 644 "$src/server.py" "$src/models.json" "$app/"
+install -m 644 "$src/server.py" "$src/outdoors.py" "$src/models.json" "$app/"
 schema="$src/map_agent_tools.json"
 [[ -r $schema ]] || schema="$src/../../android/app/src/main/res/raw/map_agent_tools.json"
 install -m 644 "$schema" "$app/map_agent_tools.json"
@@ -55,6 +55,16 @@ if [[ ! -f "$etc/service.env" ]]; then
   token=$(openssl rand -hex 32)
   printf 'DEEPSEEK_API_KEY=%s\nMAP_GATEWAY_TOKEN=%s\n' "$key" "$token" > "$tmp/service.env"
   install -m 600 "$tmp/service.env" "$etc/service.env"
+fi
+if [[ ${MAP_SETUP_SEARCH:-0} == 1 ]]; then
+  read -rsp 'Tencent WSA service API key (Enter to keep current settings): ' search_key </dev/tty
+  echo >&2
+  if [[ -n $search_key ]]; then
+    [[ $search_key =~ ^[a-zA-Z0-9._-]{12,512}$ ]] || { echo 'Invalid WSA API key'; exit 2; }
+    printf 'TENCENTCLOUD_WSA_APIKEY=%s\n' "$search_key" > "$tmp/search.env"
+    install -m 600 "$tmp/search.env" "$etc/search.env"
+    unset search_key
+  fi
 fi
 if [[ ! -e "$etc/tls.crt" ]]; then
   san="DNS:$host"
@@ -76,6 +86,10 @@ for attempt in {1..10}; do
   [[ $status == 401 ]] && break
   sleep 1
 done
+if [[ $status == 401 ]]; then
+  status=$(curl --noproxy '*' --cacert "$etc/tls.crt" --connect-to "$host:$port:127.0.0.1:$port" -sS -o /dev/null \
+    -w '%{http_code}' --max-time 3 -d '{}' "https://$host:$port/v1/weather/forecast" 2>"$tmp/probe-error" || true)
+fi
 if [[ $status != 401 ]]; then
   echo "Local HTTPS check on TCP $port returned ${status:-000} (expected 401)." >&2
   cat "$tmp/probe-error" >&2

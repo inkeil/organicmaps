@@ -1084,6 +1084,8 @@
     <string name="agent_keep_token">留空以保留当前令牌</string>
     <string name="agent_invalid_connection">请输入 HTTPS 地址和有效的网关令牌。</string>
     <string name="pack_open">轨迹离线资料</string>
+    <string name="pack_last_notice">上次查询的公告</string>
+    <string name="pack_notice_checked">上次核查时间 %s</string>
     <string name="pack_prepare">准备离线资料</string>
     <string name="pack_title">离线资料 · %s</string>
     <string name="pack_checking">正在检查手机里的地图和预报…</string>

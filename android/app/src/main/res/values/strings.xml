@@ -1085,6 +1085,8 @@
     <string name="agent_keep_token">Leave empty to keep the current token</string>
     <string name="agent_invalid_connection">Enter an HTTPS address and a valid gateway token.</string>
     <string name="pack_open">Track offline data</string>
+    <string name="pack_last_notice">Saved trail notice</string>
+    <string name="pack_notice_checked">Last checked %s</string>
     <string name="pack_prepare">Prepare offline data</string>
     <string name="pack_title">Offline data · %s</string>
     <string name="pack_checking">Checking downloaded maps and forecasts…</string>

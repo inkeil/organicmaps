@@ -22,6 +22,34 @@ import org.robolectric.annotation.*;
 public class MapChatLiveTest
 {
   @Test
+  public void roundTripPrivateGpxOnDisposableGateway() throws Exception
+  {
+    Assume.assumeTrue("1".equals(System.getenv("MAP_TEST_DISPOSABLE_TRACK_LIBRARY")));
+    Application app = RuntimeEnvironment.getApplication();
+    MapGateway gateway = MapGateway.from(System.getenv("MAP_TEST_ENDPOINT"), System.getenv("MAP_TEST_TOKEN"));
+    String name = "Ridge-" + UUID.randomUUID();
+    byte[] bytes = ("<gpx version='1.1' creator='test'><trk><name>" + name + "</name><trkseg>"
+                   + "<trkpt lat='34' lon='108'><ele>1000</ele></trkpt>"
+                   + "<trkpt lat='34.01' lon='108.01'><ele>1042</ele></trkpt></trkseg></trk></gpx>")
+                       .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    JSONObject first = RemoteTrackLibrary.upload(app, gateway, name + ".gpx", new java.io.ByteArrayInputStream(bytes));
+    String id = first.getString("library_id");
+    assertFalse(first.getBoolean("already_present"));
+    assertTrue(RemoteTrackLibrary.upload(app, gateway, "copy.gpx", new java.io.ByteArrayInputStream(bytes))
+                   .getBoolean("already_present"));
+    var downloaded = RemoteTrackLibrary.download(app, gateway, id);
+    assertEquals(name + ".gpx", downloaded.name());
+    try
+    {
+      assertArrayEquals(bytes, java.nio.file.Files.readAllBytes(downloaded.file().toPath()));
+    }
+    finally
+    {
+      downloaded.file().delete();
+    }
+  }
+
+  @Test
   public void pinnedWeatherGatewayReturnsBothPointsInOrder() throws Exception
   {
     String url = System.getenv("MAP_TEST_ENDPOINT"), token = System.getenv("MAP_TEST_TOKEN");

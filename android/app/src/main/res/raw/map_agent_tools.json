@@ -133,5 +133,65 @@
         "additionalProperties": false
       }
     }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_library_tracks",
+      "description": "List or search the user's private GPX library on the paired gateway. Return metadata and exact library IDs. Use this for cloud/library tracks, including before importing a named track. An empty query lists tracks.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "import_library_track",
+      "description": "Download one GPX from the private library by the exact library_id from a search result, and import it onto the phone. If the user asks to import a uniquely identified track, do so immediately. Clarify when there are multiple plausible matches.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "library_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "save_library_attachment",
+      "description": "Save the GPX attached in this conversation to the private remote library only when the user explicitly requests upload or storage in the remote library. For an ordinary GPX import on the phone use import_track.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "attachment_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attachment_id"
+        ],
+        "additionalProperties": false
+      }
+    }
   }
 ]

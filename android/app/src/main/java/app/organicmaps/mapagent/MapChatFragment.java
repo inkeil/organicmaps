@@ -76,6 +76,18 @@ public final class MapChatFragment extends Fragment
                                                         });
     v.findViewById(R.id.chat_more).setOnClickListener(anchor -> {
       PopupMenu menu = new PopupMenu(requireContext(), anchor);
+      if (!model.archiveOnly())
+      {
+        menu.getMenu().add(R.string.agent_browse_library).setOnMenuItemClickListener(item -> {
+          submit(getString(R.string.agent_browse_library));
+          return true;
+        });
+        if (!android.text.TextUtils.isEmpty(model.attachment().getValue()))
+          menu.getMenu().add(R.string.agent_save_library).setOnMenuItemClickListener(item -> {
+            submit(getString(R.string.agent_save_library));
+            return true;
+          });
+      }
       if (!model.archiveOnly() && scope.trackId() >= 0)
         menu.getMenu().add(R.string.pack_open).setOnMenuItemClickListener(item -> {
           openPack(false);

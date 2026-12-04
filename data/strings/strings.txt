@@ -47813,6 +47813,18 @@ en = Leave empty to keep the current token
 zh-Hans = 留空以保留当前令牌
 zh-Hant = 留空以保留目前權杖
 
+[agent_browse_library]
+tags = android-app
+en = Browse my remote track library
+zh-Hans = 查看远程轨迹库
+zh-Hant = 查看遠端軌跡庫
+
+[agent_save_library]
+tags = android-app
+en = Save the attached GPX to my remote library
+zh-Hans = 将 GPX 附件存入远程轨迹库
+zh-Hant = 將 GPX 附件存入遠端軌跡庫
+
 [agent_invalid_connection]
 tags = android-app
 en = Enter an HTTPS address and a valid gateway token.

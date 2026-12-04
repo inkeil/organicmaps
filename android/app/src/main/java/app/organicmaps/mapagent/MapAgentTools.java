@@ -65,10 +65,20 @@ public final class MapAgentTools
   public static void call(Context context, MapToolContext scope, String callId, String name, JSONObject args,
                           @Nullable Attachment attachment, Consumer<JSONObject> done)
   {
+    call(context, scope, callId, name, args, attachment, null, done);
+  }
+
+  @MainThread
+  static void call(Context context, MapToolContext scope, String callId, String name, JSONObject args,
+                   @Nullable Attachment attachment, @Nullable MapGateway sessionGateway, Consumer<JSONObject> done)
+  {
     try
     {
       switch (name)
       {
+      case "import_library_track", "save_library_attachment":
+        RemoteTrackLibrary.call(context, sessionGateway != null ? sessionGateway : MapGateway.load(context), name, args, attachment, done);
+        return;
       case "get_map_context":
         if (args.length() != 0)
         {

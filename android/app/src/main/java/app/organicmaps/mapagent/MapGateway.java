@@ -113,43 +113,61 @@ public record MapGateway(String endpoint, String token)
 
   private JSONObject postPath(String path, JSONObject body, int maxLength) throws IOException, JSONException
   {
-    int fragment = endpoint.indexOf('#');
-    String address = fragment < 0 ? endpoint : endpoint.substring(0, fragment);
-    HttpsURLConnection c = (HttpsURLConnection) new URL(address.replaceAll("/+$", "") + path).openConnection();
+    HttpsURLConnection c = open(path, "POST");
     try
     {
-      if (fragment >= 0)
-        c.setSSLSocketFactory(pinnedSocketFactory(endpoint.substring(fragment + 8)));
-      c.setInstanceFollowRedirects(false);
-      c.setConnectTimeout(12000);
-      c.setReadTimeout(45000);
-      c.setRequestMethod("POST");
       c.setDoOutput(true);
-      c.setRequestProperty("Authorization", "Bearer " + token);
       c.setRequestProperty("Content-Type", "application/json");
       try (OutputStream os = c.getOutputStream())
       {
         os.write(body.toString().getBytes(StandardCharsets.UTF_8));
       }
-      int status = c.getResponseCode();
-      if (status != 200)
-        throw new IOException("HTTP " + status);
-      try (Reader reader = new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))
-      {
-        StringBuilder result = new StringBuilder();
-        char[] buffer = new char[8192];
-        for (int length; (length = reader.read(buffer)) != -1;)
-        {
-          if (result.length() + length > maxLength)
-            throw new IOException("response_too_large");
-          result.append(buffer, 0, length);
-        }
-        return new JSONObject(result.toString());
-      }
+      return readJson(c, maxLength);
     }
     finally
     {
       c.disconnect();
+    }
+  }
+
+  HttpsURLConnection open(String path, String method) throws IOException
+  {
+    if (!path.startsWith("/v1/"))
+      throw new IllegalArgumentException("Invalid gateway path");
+    int fragment = endpoint.indexOf('#');
+    String address = fragment < 0 ? endpoint : endpoint.substring(0, fragment);
+    HttpsURLConnection c = (HttpsURLConnection) new URL(address.replaceAll("/+$", "") + path).openConnection();
+    if (fragment >= 0)
+      c.setSSLSocketFactory(pinnedSocketFactory(endpoint.substring(fragment + 8)));
+    c.setInstanceFollowRedirects(false);
+    c.setConnectTimeout(12000);
+    c.setReadTimeout(45000);
+    c.setRequestMethod(method);
+    c.setRequestProperty("Authorization", "Bearer " + token);
+    return c;
+  }
+
+  static void checkStatus(HttpURLConnection c) throws IOException
+  {
+    int status = c.getResponseCode();
+    if (status != 200)
+      throw new IOException("HTTP " + status);
+  }
+
+  static JSONObject readJson(HttpURLConnection c, int maxLength) throws IOException, JSONException
+  {
+    checkStatus(c);
+    try (Reader reader = new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))
+    {
+      StringBuilder result = new StringBuilder();
+      char[] buffer = new char[8192];
+      for (int length; (length = reader.read(buffer)) != -1;)
+      {
+        if (result.length() + length > maxLength)
+          throw new IOException("response_too_large");
+        result.append(buffer, 0, length);
+      }
+      return new JSONObject(result.toString());
     }
   }
 

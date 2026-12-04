@@ -253,6 +253,7 @@ public final class MapChatModel extends AndroidViewModel
                  + "按实际里程、爬升和周末天气比较；车程、路况或海拔缺失时说明未知。"
                  + "查所选轨迹的离线资料或用户要求缓存时用 search_tracks，query 为 offline:selected。按返回状态说明，用户可点准备按钮。"
                  + "查登山口管控用 search_trail_notices。旧会话没有此工具时用 search_online_tracks，query 以 notice: 开头，关联所选轨迹则以 notice:track: 开头，后接地名和入口。缺少官方原文时说明尚未核实。 "
+                 + "按名字导入或查远程轨迹库时用 search_library_tracks，选定后用 import_library_track。只有明确要求上传才用 save_library_attachment；简单导入附件用 import_track。"
                  + "轨迹爬升和分段节奏用 get_map_context，指定日期的天气用 get_weather_forecast。";
     return tools.length() + 2 + question.length() <= 6000 ? tools + "\n\n" + question : question;
   }
@@ -369,7 +370,7 @@ public final class MapChatModel extends AndroidViewModel
           }
           state.set("status",
                     name.equals("get_weather_forecast") ? R.string.agent_fetch_weather : R.string.agent_using_tool);
-          MapAgentTools.call(getApplication(), scope, id, name, arguments, file, r -> {
+          MapAgentTools.call(getApplication(), scope, id, name, arguments, file, gateway, r -> {
             if (!closed && r.optBoolean("ok") && r.has("reference"))
             {
               state.set("receipt", r.toString());

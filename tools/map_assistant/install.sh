@@ -40,7 +40,7 @@ if [[ ! -x "$app/codex" || $("$app/codex" --version) != "codex-cli $version" ]];
   install -m 755 "$tmp/codex" "$app/codex.new"
   mv "$app/codex.new" "$app/codex"
 fi
-install -m 644 "$src/server.py" "$src/outdoors.py" "$src/models.json" "$app/"
+install -m 644 "$src/server.py" "$src/outdoors.py" "$src/track_library.py" "$src/models.json" "$app/"
 schema="$src/map_agent_tools.json"
 [[ -r $schema ]] || schema="$src/../../android/app/src/main/res/raw/map_agent_tools.json"
 install -m 644 "$schema" "$app/map_agent_tools.json"

@@ -14,11 +14,14 @@ from pathlib import Path
 from aiohttp import web
 
 import outdoors
+from track_library import TrackLibrary
 
 HERE = Path(__file__).resolve().parent
 SCHEMA = HERE / "../../android/app/src/main/res/raw/map_agent_tools.json"
 INSTRUCTIONS = """你是手机上的户外地图助手。使用用户的语言。查询本机轨迹调用 search_tracks；
 线上搜索用 search_online_tracks，导入选定线上线路用 import_online_track。列出名称、来源和原始链接。路线搜索结果不能证明当前路况。
+用户说远程库、私有库或要求通过名字导入一条线路时，先用 search_library_tracks 找候选。明确要导入且唯一匹配时直接调用 import_library_track，使用候选的完整 library_id。多条相似时列出名称、里程和编号，待用户选中。库空时提示可选 GPX 并要求存入远程库。
+只有用户明确要求上传或存入远程库才用 save_library_attachment。普通附件导入用 import_track。旧会话没有新工具时，查库用 search_tracks(query="library:关键词")，导入用 import_online_track(relation_id="library:完整ID")，存入库用 import_track(attachment_id="library:附件ID")。
 地图选区和可导入附件调用 get_map_context；逐日或逐小时天气用 get_weather_forecast。
 登山口开放、封闭和管控问题先查地图上下文，入口不明确时询问用户。用 search_trail_notices 查地名和区县。
 旧会话无此工具时调用 search_online_tracks，query 设为 notice: 后接区县和登山口名称。针对选中轨迹时设置 for_selected_track=true，旧工具使用 notice:track: 前缀。
@@ -35,6 +38,7 @@ class Gateway:
         self.workspace = self.dir / "workspace"
         self.workspace.mkdir(exist_ok=True)
         self.token, self.key = token, key
+        self.library = TrackLibrary(self.dir, self.authenticate)
         self.db = sqlite3.connect(self.dir / "threads.db")
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, thread TEXT UNIQUE)"
@@ -213,8 +217,15 @@ class Gateway:
             place = args["query"][7:]
             args = {"place": place.removeprefix("track:"), "for_selected_track": place.startswith("track:")}
             name = "search_trail_notices"
-        if name == "search_trail_notices":
-            task = asyncio.create_task(self.search(run, msg_id, args))
+        elif name == "search_tracks" and isinstance(args.get("query"), str) and args["query"].startswith("library:"):
+            name, args = "search_library_tracks", {**args, "query": args["query"][8:]}
+        elif name == "import_online_track" and isinstance(args.get("relation_id"), str) and args["relation_id"].startswith("library:"):
+            name, args = "import_library_track", {"library_id": args["relation_id"][8:]}
+        elif name == "import_track" and isinstance(args.get("attachment_id"), str) and args["attachment_id"].startswith("library:"):
+            name, args = "save_library_attachment", {"attachment_id": args["attachment_id"][8:]}
+        if name in ("search_trail_notices", "search_library_tracks"):
+            operation = self.search if name == "search_trail_notices" else self.search_library
+            task = asyncio.create_task(operation(run, msg_id, args))
             run["searches"].add(task)
             task.add_done_callback(run["searches"].discard)
         elif name in self.allowed:
@@ -224,6 +235,16 @@ class Gateway:
         else:
             return False
         return True
+
+    async def search_library(self, run, msg_id, args):
+        try:
+            result = await self.library.query(args)
+        except ValueError:
+            result = {"ok": False, "error": "invalid_library_arguments"}
+        except sqlite3.Error:
+            result = {"ok": False, "error": "track_library_unavailable"}
+        if self.active.get(run["session"]) is run:
+            await self.tool_result(msg_id, result)
 
     async def search(self, run, msg_id, args):
         try:
@@ -474,6 +495,7 @@ def main():
     app = web.Application(client_max_size=128 * 1024)
     app.router.add_post("/v1/map/{action}", gateway.handle)
     app.router.add_post("/v1/weather/forecast", gateway.forecast)
+    gateway.library.register(app)
     app.on_cleanup.append(gateway.close)
     tls = None
     host = "127.0.0.1"

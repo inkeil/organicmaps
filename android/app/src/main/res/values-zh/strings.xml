@@ -1082,6 +1082,8 @@
     <string name="agent_endpoint">HTTPS 服务地址</string>
     <string name="agent_token">网关访问令牌</string>
     <string name="agent_keep_token">留空以保留当前令牌</string>
+    <string name="agent_browse_library">查看远程轨迹库</string>
+    <string name="agent_save_library">将 GPX 附件存入远程轨迹库</string>
     <string name="agent_invalid_connection">请输入 HTTPS 地址和有效的网关令牌。</string>
     <string name="pack_open">轨迹离线资料</string>
     <string name="pack_last_notice">上次查询的公告</string>

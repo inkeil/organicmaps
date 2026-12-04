@@ -1083,6 +1083,8 @@
     <string name="agent_endpoint">HTTPS service address</string>
     <string name="agent_token">Gateway access token</string>
     <string name="agent_keep_token">Leave empty to keep the current token</string>
+    <string name="agent_browse_library">Browse my remote track library</string>
+    <string name="agent_save_library">Save the attached GPX to my remote library</string>
     <string name="agent_invalid_connection">Enter an HTTPS address and a valid gateway token.</string>
     <string name="pack_open">Track offline data</string>
     <string name="pack_last_notice">Saved trail notice</string>

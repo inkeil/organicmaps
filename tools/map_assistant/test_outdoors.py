@@ -1,12 +1,12 @@
 import asyncio
 import json
-import os
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestClient, TestServer
@@ -73,45 +73,103 @@ class OutdoorsTests(unittest.IsolatedAsyncioTestCase):
     async def test_queries_reopen_and_closure_dedupes_and_labels(self):
         queries = []
 
-        async def tencent(req):
-            self.assertEqual("Bearer test-key", req.headers["Authorization"])
-            query = (await req.json())["Query"]
-            queries.append(query)
-            page = {"title": "通行公告", "url": "https://example.org/notice", "date": "2026-12-01"}
-            return web.json_response(
-                {"Response": {"Pages": [json.dumps(page), "bad", '{"url":"file:///etc"}']}}
+        async def feed(req):
+            self.assertNotIn("Authorization", req.headers)
+            if "ceid" in req.query:
+                return web.Response(
+                    text="""<rss><channel><item><title>新闻</title>
+                    <source>日报</source><link>https://news.google.com/rss/articles/ab</link>
+                    </item></channel></rss>""",
+                    content_type="application/xml",
+                )
+            self.assertEqual("rss", req.query["format"])
+            queries.append(req.query["q"])
+            return web.Response(
+                text="""<rss><channel>
+                <item><title>通行公告</title><link>https://example.org/notice</link><pubDate>now</pubDate></item>
+                <item><title>Invalid</title><link>file:///etc</link></item>
+                </channel></rss>""",
+                content_type="text/xml",
             )
 
-        path = await self.upstream("POST", tencent)
-        with (
-            patch.dict(os.environ, TENCENTCLOUD_WSA_APIKEY="test-key"),
-            patch.object(outdoors, "SEARCH_URL", path),
-        ):
+        path = await self.upstream("GET", feed)
+        with patch.multiple(outdoors, BING_SEARCH=path, GOOGLE_NEWS=path):
             r = await outdoors.search_notices(self.g.http, {"place": "西安 某登山口"})
-        self.assertTrue(r["ok"])
+        self.assertEqual("completed", r["bing_search"])
         self.assertEqual(2, len(queries))
         self.assertTrue(any("恢复开放" in q for q in queries))
-        self.assertEqual(["https://example.org/notice"], [s["url"] for s in r["sources"]])
+        self.assertTrue(any("封闭" in q for q in queries))
+        self.assertEqual(
+            ["https://example.org/notice", "https://news.google.com/rss/articles/ab"],
+            [s["url"] for s in r["sources"]],
+        )
+        self.assertEqual("completed", r["google_news_search"])
+        self.assertEqual("日报", r["sources"][1]["publisher"])
         self.assertNotIn("original_excerpt", r["sources"][0])
-        self.assertIn("checked_at", r)
-        with patch.dict(os.environ, TENCENTCLOUD_WSA_APIKEY=""):
-            self.assertEqual(
-                "trail_search_not_configured",
-                (await outdoors.search_notices(self.g.http, {"place": "入口"}))["error"],
-            )
+        self.assertNotIn("date", r["sources"][0])
+
+    async def test_unavailable_and_partial_bing_search(self):
+        async def blocked(req):
+            return web.Response(text="<html>Unavailable</html>")
+
+        path = await self.upstream("GET", blocked)
+        with patch.multiple(outdoors, BING_SEARCH=path, GOOGLE_NEWS=path):
+            result = await outdoors.search_notices(self.g.http, {"place": "某地"})
+        self.assertEqual("unavailable", result["bing_search"])
+        self.assertEqual([], result["sources"])
+        candidate = {"url": "https://example.org/notice"}
+        with patch.object(
+            outdoors, "feed_results", AsyncMock(side_effect=[TimeoutError(), [candidate], TimeoutError()])
+        ):
+            result = await outdoors.search_notices(self.g.http, {"place": "某地"})
+        self.assertEqual("partial", result["bing_search"])
+        self.assertEqual("unavailable", result["google_news_search"])
+        self.assertEqual([candidate], result["sources"])
+
+    def test_browser_links_encode_the_selected_place(self):
+        place = "南入口 A&B) #1"
+        for name, url in outdoors.browser_searches(place).items():
+            parts = urlsplit(url)
+            self.assertEqual({"Bing": "www.bing.com", "Google": "www.google.com"}[name], parts.hostname)
+            self.assertEqual("", parts.fragment)
+            self.assertEqual(f"{place} 登山口 公告 (封闭 OR 管控 OR 恢复开放)", parse_qs(parts.query)["q"][0])
+            self.assertNotIn(")", url)
 
     async def test_official_excerpt_requires_an_allowed_source_and_an_actual_page(self):
         async def page(req):
-            return web.Response(text="<script>封闭</script><p>管理处：北入口于12月2日恢复通行。</p>", content_type="text/html")
+            return web.Response(
+                text="<script>封闭</script><p>管理处：北入口于12月2日恢复通行。</p>", content_type="text/html"
+            )
+
         url = await self.upstream("GET", page)
         row = {"url": "https://example.org/fake.gov.cn"}
         await outdoors.original_text(None, row)
         self.assertNotIn("original_excerpt", row)
         row["url"] = "https://parks.example.gov.cn/notices/12"
-        with patch.object(self.g.http, "get", side_effect=lambda *a, **kw: ClientSession.get(self.g.http, url, **kw)):
+        with patch.object(
+            self.g.http, "get", side_effect=lambda *a, **kw: ClientSession.get(self.g.http, url, **kw)
+        ):
             await outdoors.original_text(self.g.http, row)
         self.assertIn("北入口", row["original_excerpt"])
         self.assertNotIn("封闭", row["original_excerpt"])
+
+    async def test_offline_snapshot_for_a_track_with_source_text(self):
+        args = {"place": "登山口", "for_selected_track": True}
+        run = {"session": "session"}
+        self.g.active["session"] = run
+        result = {
+            "ok": True,
+            "place": args["place"],
+            "checked_at": "2026-12-01",
+            "sources": [{"original_excerpt": "公告"}],
+        }
+        try:
+            with patch.object(outdoors, "search_notices", AsyncMock(return_value=result)):
+                await self.g.search(run, 1, args)
+            self.assertTrue(run["notice"]["for_selected_track"])
+            self.assertEqual(result["checked_at"], run["notice"]["checked_at"])
+        finally:
+            self.g.active.pop("session")
 
     async def test_local_tool_never_sent_to_phone_or_other_turn(self):
         sid, rid = str(uuid.uuid4()), str(uuid.uuid4())
@@ -165,7 +223,12 @@ class OutdoorsTests(unittest.IsolatedAsyncioTestCase):
                 poll = await self.client.post(
                     "/v1/map/poll", headers=self.auth, json={"session": sid, "request": rid}
                 )
-                self.assertTrue((await poll.json())["trail_notice"]["for_selected_track"])
+                reply = await poll.json()
+                self.assertNotIn("trail_notice", reply)
+                self.assertEqual(1, reply["answer"].count("[Bing]("))
+                self.assertEqual(1, reply["answer"].count("[Google]("))
+                for url in outdoors.browser_searches(args["place"]).values():
+                    self.assertIn(url, reply["answer"])
         finally:
             stdout.feed_eof()
             await reader

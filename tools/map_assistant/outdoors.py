@@ -2,19 +2,21 @@
 
 import asyncio
 import datetime
-import json
 import os
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
+from xml.etree import ElementTree
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-SEARCH_URL = "https://api.wsa.cloud.tencent.com/SearchPro"
+BING_SEARCH = "https://www.bing.com/search"
+GOOGLE_SEARCH = "https://www.google.com/search"
+GOOGLE_NEWS = "https://news.google.com/rss/search"
 NOTICE_TOOL = {
     "type": "function",
     "name": "search_trail_notices",
-    "description": "Look up closure AND reopening notices for a named trailhead and locality. Use get_map_context if the user refers to the map. Ask for the entrance if ambiguous.",
+    "description": "Search Bing and Google News for closure and reopening notices for a named trailhead and locality. Use get_map_context if the user refers to the map. Ask for the entrance if ambiguous.",
     "inputSchema": {
         "type": "object",
         "properties": {
@@ -163,35 +165,40 @@ async def original_text(session, row):
         return
 
 
-async def lookup(session, place, term, key):
-    async with session.post(
-        SEARCH_URL,
-        headers={"Authorization": "Bearer " + key},
-        json={"Query": f"{place} {term} 公告", "Cnt": 10},
-        allow_redirects=False,
+def browser_searches(place):
+    query = urlencode({"q": f"{place} 登山口 公告 (封闭 OR 管控 OR 恢复开放)"})
+    return {"Bing": BING_SEARCH + "?" + query, "Google": GOOGLE_SEARCH + "?" + query}
+
+
+async def feed_results(session, url, params, google_news=False):
+    async with session.get(
+        url, params=params, allow_redirects=False, timeout=ClientTimeout(total=8)
     ) as response:
-        response.raise_for_status()
-        data = (await response.json()).get("Response", {})
-    if not isinstance(data, dict) or not isinstance(data.get("Pages"), list) or "Error" in data:
-        raise ValueError("Search provider error")
+        if response.status != 200:
+            raise ValueError("Search feed unavailable")
+        data = bytearray()
+        async for chunk in response.content.iter_chunked(16384):
+            data.extend(chunk)
+            if len(data) > 512 * 1024:
+                raise ValueError("Oversized search feed")
+    if b"<!DOCTYPE" in data.upper():
+        raise ValueError("Unexpected search document")
+    channel = ElementTree.fromstring(data).find("channel")
+    if channel is None:
+        raise ValueError("Missing search feed")
     rows = []
-    for page in data["Pages"]:
-        try:
-            item = json.loads(page) if isinstance(page, str) else page
-            url = item["url"]
-            if not isinstance(url, str) or len(url) > 2048 or not source_host(url):
-                continue
-            rows.append(
-                {
-                    "url": url,
-                    **{
-                        k: str(item.get(k) or "")[:limit]
-                        for k, limit in (("title", 180), ("site", 80), ("date", 40), ("passage", 480))
-                    },
-                }
-            )
-        except (KeyError, TypeError, ValueError):
-            continue
+    for item in channel.findall("item")[:10]:
+        url = (item.findtext("link") or "").strip()
+        host = source_host(url)
+        if host and len(url) <= 2048:
+            # Bing RSS pubDate can describe the feed entry instead of the notice.
+            row = {"url": url, "site": host, "title": (item.findtext("title") or "")[:180]}
+            if google_news:
+                # The article link is often a Google News redirect. The publisher label is for attribution only.
+                row.update(engine="Google News", publisher=(item.findtext("source") or "")[:80])
+            else:
+                row.update(engine="Bing", passage=(item.findtext("description") or "")[:480])
+            rows.append(row)
     return rows
 
 
@@ -204,28 +211,37 @@ async def search_notices(session, args):
         or not 1 <= len(place.strip()) <= 120
     ):
         return {"ok": False, "error": "invalid_place"}
-    key = os.environ.get("TENCENTCLOUD_WSA_APIKEY")
-    if not key:
-        return {"ok": False, "error": "trail_search_not_configured"}
-    groups = await asyncio.gather(
-        *(
-            lookup(session, place.strip(), term, key)
-            for term in ("登山口 封闭 封山 管控", "登山口 恢复开放 解封")
-        ),
+    place = " ".join(place.split())
+    closing = {"q": f"{place} 封闭 公告", "format": "rss", "setlang": "zh-hans"}
+    reopening = {**closing, "q": f"{place} 恢复开放 公告"}
+    news = {"q": f"{place} 封闭 OR 恢复开放", "hl": "zh-CN", "gl": "CN", "ceid": "CN:zh-Hans"}
+    responses = await asyncio.gather(
+        feed_results(session, BING_SEARCH, closing),
+        feed_results(session, BING_SEARCH, reopening),
+        feed_results(session, GOOGLE_NEWS, news, google_news=True),
         return_exceptions=True,
     )
-    if any(isinstance(result, BaseException) for result in groups):
-        return {"ok": False, "error": "trail_search_unavailable"}
-    # Alternate the two searches before truncating, so reopening notices can surface.
+    groups = [rows for rows in responses if isinstance(rows, list)]
+    bing_count = sum(isinstance(r, list) for r in responses[:2])
+    status = {0: "unavailable", 1: "partial", 2: "completed"}[bing_count]
+    news_status = "completed" if isinstance(responses[2], list) else "unavailable"
+    # Interleave closure, reopening and news results before selecting the most relevant official sources.
     unique = {}
-    for index in range(max(map(len, groups))):
+    for index in range(max(map(len, groups), default=0)):
         for group in groups:
             if index < len(group):
                 row = group[index]
                 unique.setdefault(row["url"], row)
     rows = sorted(unique.values(), key=lambda r: not official(source_host(r["url"])))[:6]
     await asyncio.gather(*(original_text(session, row) for row in rows))
-    return {"ok": True, "place": place.strip(), "checked_at": checked_at(), "sources": rows}
+    return {
+        "ok": True,
+        "place": place,
+        "bing_search": status,
+        "google_news_search": news_status,
+        "checked_at": checked_at(),
+        "sources": rows,
+    }
 
 
 def http_client():

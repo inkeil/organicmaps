@@ -56,16 +56,6 @@ if [[ ! -f "$etc/service.env" ]]; then
   printf 'DEEPSEEK_API_KEY=%s\nMAP_GATEWAY_TOKEN=%s\n' "$key" "$token" > "$tmp/service.env"
   install -m 600 "$tmp/service.env" "$etc/service.env"
 fi
-if [[ ${MAP_SETUP_SEARCH:-0} == 1 ]]; then
-  read -rsp 'Tencent WSA service API key (Enter to keep current settings): ' search_key </dev/tty
-  echo >&2
-  if [[ -n $search_key ]]; then
-    [[ $search_key =~ ^[a-zA-Z0-9._-]{12,512}$ ]] || { echo 'Invalid WSA API key'; exit 2; }
-    printf 'TENCENTCLOUD_WSA_APIKEY=%s\n' "$search_key" > "$tmp/search.env"
-    install -m 600 "$tmp/search.env" "$etc/search.env"
-    unset search_key
-  fi
-fi
 if [[ ! -e "$etc/tls.crt" ]]; then
   san="DNS:$host"
   [[ $host =~ ^[0-9.]+$ ]] && san="IP:$host"

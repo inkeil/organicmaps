@@ -1084,6 +1084,15 @@
     <string name="agent_keep_token">留空以保留当前令牌</string>
     <string name="agent_browse_library">查看远程轨迹库</string>
     <string name="agent_save_library">将 GPX 附件存入远程轨迹库</string>
+    <string name="agent_review_sharing">确认共享设置</string>
+    <string name="agent_share_audience">共享后，所有已配对到此网关的账号都可以搜索并下载这条 GPX 轨迹。</string>
+    <string name="agent_unshare_audience">要将你的这份轨迹改为私有吗？已经导入的用户会保留手机上的副本。</string>
+    <string name="agent_unshare">取消共享</string>
+    <string name="agent_track_shared">已将「%s」共享给所有已配对账号。</string>
+    <string name="agent_track_unshared">你的「%s」已改为私有。</string>
+    <string name="agent_share_missing">在当前账号中找不到这份轨迹，或网关需要升级。可在远程库中按名称查找原轨迹。</string>
+    <string name="agent_share_conflict">轨迹已归档，或相同的 GPX 已有共享副本。</string>
+    <string name="agent_share_failed">未能确认变更结果，请检查网络后重试。</string>
     <string name="agent_invalid_connection">请输入 HTTPS 地址和有效的网关令牌。</string>
     <string name="pack_open">轨迹离线资料</string>
     <string name="pack_last_notice">上次查询的公告</string>

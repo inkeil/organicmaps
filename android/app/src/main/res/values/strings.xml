@@ -1085,6 +1085,15 @@
     <string name="agent_keep_token">Leave empty to keep the current token</string>
     <string name="agent_browse_library">Browse my remote track library</string>
     <string name="agent_save_library">Save the attached GPX to my remote library</string>
+    <string name="agent_review_sharing">Review sharing</string>
+    <string name="agent_share_audience">All accounts paired with this gateway will be able to find and download this GPX.</string>
+    <string name="agent_unshare_audience">Make your copy private again? People who already imported it keep their local copies.</string>
+    <string name="agent_unshare">Stop sharing</string>
+    <string name="agent_track_shared">Shared “%s” with all paired accounts.</string>
+    <string name="agent_track_unshared">Your copy of “%s” is now private.</string>
+    <string name="agent_share_missing">No matching track in your account, or the gateway needs updating. Find the original track in the remote library.</string>
+    <string name="agent_share_conflict">This track is archived, or another copy of the same GPX is already shared.</string>
+    <string name="agent_share_failed">Could not confirm the change. Check the connection and try again.</string>
     <string name="agent_invalid_connection">Enter an HTTPS address and a valid gateway token.</string>
     <string name="pack_open">Track offline data</string>
     <string name="pack_last_notice">Saved trail notice</string>

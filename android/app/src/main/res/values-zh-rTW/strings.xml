@@ -1084,6 +1084,15 @@
     <string name="agent_keep_token">留空以保留目前權杖</string>
     <string name="agent_browse_library">查看遠端軌跡庫</string>
     <string name="agent_save_library">將 GPX 附件存入遠端軌跡庫</string>
+    <string name="agent_review_sharing">確認共享設定</string>
+    <string name="agent_share_audience">共享後，所有已配對到此閘道的帳號都可以搜尋並下載這條 GPX 軌跡。</string>
+    <string name="agent_unshare_audience">要將你的這份軌跡改為私有嗎？已經匯入的使用者會保留手機上的副本。</string>
+    <string name="agent_unshare">取消共享</string>
+    <string name="agent_track_shared">已將「%s」共享給所有已配對帳號。</string>
+    <string name="agent_track_unshared">你的「%s」已改為私有。</string>
+    <string name="agent_share_missing">在目前帳號中找不到這份軌跡，或閘道需要升級。可在遠端庫中按名稱尋找原軌跡。</string>
+    <string name="agent_share_conflict">軌跡已歸檔，或相同的 GPX 已有共享副本。</string>
+    <string name="agent_share_failed">未能確認變更結果，請檢查網路後重試。</string>
     <string name="agent_invalid_connection">請輸入 HTTPS 位址及有效的閘道權杖。</string>
     <string name="pack_open">軌跡離線資料</string>
     <string name="pack_last_notice">上次查詢的公告</string>

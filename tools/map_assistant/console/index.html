@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>轨迹库管理 · Organic Maps</title>
+  <link rel="stylesheet" href="/admin/tracks/console.css">
+  <script defer src="/admin/tracks/console.js"></script>
+</head>
+<body>
+  <header><div class="bar">
+    <span class="brand" lang="en">Organic Maps</span><span class="bar-label">管理后台</span>
+    <button id="logout" hidden>退出</button>
+  </div></header>
+  <main>
+    <section id="login" class="panel login">
+      <h1>登录轨迹库</h1>
+      <form id="login-form">
+        <label for="secret">管理员密钥</label>
+        <input id="secret" type="password" autocomplete="current-password" required autofocus>
+        <button class="primary" type="submit">进入管理后台</button>
+      </form>
+      <p class="notice" id="login-status" role="status"></p>
+    </section>
+    <section id="workspace" hidden>
+      <div class="heading"><h1>轨迹库</h1><button class="primary" id="pick">上传 GPX</button></div>
+      <input id="files" type="file" accept=".gpx,application/gpx+xml" multiple hidden>
+      <div id="drop" class="drop">
+        <strong>拖放 GPX 文件到这里</strong>
+        <span>可一次上传多份，每份最多 8 MiB。新轨迹默认仅 personal 账号可见。</span>
+      </div>
+      <ul id="uploads" aria-live="polite" hidden></ul>
+      <section class="panel list" aria-label="轨迹列表">
+        <div class="toolbar">
+          <nav aria-label="筛选轨迹">
+            <button data-view="active" aria-pressed="true">在库</button>
+            <button data-view="private" aria-pressed="false">私有</button>
+            <button data-view="shared" aria-pressed="false">已共享</button>
+            <button data-view="archived" aria-pressed="false">已归档</button>
+          </nav>
+          <input id="query" type="search" placeholder="搜索轨迹名或文件名" aria-label="搜索轨迹名或文件名" maxlength="160">
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>轨迹名称</th><th>归属账号</th><th>里程</th><th>累计爬升</th><th>可见性</th><th><span class="sr">操作</span></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+        <p id="list-status" class="notice" role="status"></p>
+        <div class="pager"><span id="page"></span><button id="prev">上一页</button><button id="next">下一页</button></div>
+      </section>
+    </section>
+    <dialog id="details" aria-labelledby="detail-name">
+      <div class="heading"><h2 id="detail-name"></h2><button id="close" aria-label="关闭">关闭</button></div>
+      <canvas id="shape" width="720" height="232" aria-label="线路形状预览"></canvas>
+      <p id="metadata"></p>
+      <form id="rename-form"><label for="new-name">轨迹名称</label><div class="inline">
+        <input id="new-name" maxlength="160" required><button>保存名称</button>
+      </div></form>
+      <div class="actions"><button id="sharing"></button><button id="download">下载 GPX</button><button id="archive"></button></div>
+      <p class="notice" id="detail-status" role="status"></p>
+    </dialog>
+  </main>
+</body>
+</html>

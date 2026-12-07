@@ -54,6 +54,10 @@ if [[ ! -f "$etc/service.env" ]]; then
   printf 'DEEPSEEK_API_KEY=%s\nMAP_GATEWAY_TOKEN=%s\n' "$key" "$token" > "$tmp/service.env"
   install -m 600 "$tmp/service.env" "$etc/service.env"
 fi
+if [[ ! -e "$etc/admin.env" ]]; then
+  printf 'MAP_LIBRARY_ADMIN_TOKEN=%s\n' "$(openssl rand -hex 32)" > "$tmp/admin.env"
+  install -m 600 "$tmp/admin.env" "$etc/admin.env"
+fi
 if [[ ! -e "$etc/tls.crt" ]]; then
   san="DNS:$host"
   [[ $host =~ ^[0-9.]+$ ]] && san="IP:$host"
@@ -109,7 +113,9 @@ if [[ -f "$state/track-library.sqlite" ]]; then
   fi
   "${admin[@]}" migrate --config "$config" --legacy "$state/track-library.sqlite"
 fi
-install -m 644 "$src/server.py" "$src/outdoors.py" "$src/track_library.py" "$src/track_catalog.py" "$src/library_admin.py" "$src/models.json" "$app/"
+install -d -m 755 "$app/console"
+install -m 644 "$src/console/"{index.html,console.css,console.js} "$app/console/"
+install -m 644 "$src/track_console.py" "$src/server.py" "$src/outdoors.py" "$src/track_library.py" "$src/track_catalog.py" "$src/library_admin.py" "$src/models.json" "$app/"
 schema="$src/map_agent_tools.json"
 [[ -r $schema ]] || schema="$src/../../android/app/src/main/res/raw/map_agent_tools.json"
 install -m 644 "$schema" "$app/map_agent_tools.json"
@@ -141,8 +147,13 @@ status=$(sed -n 's/^MAP_GATEWAY_TOKEN=\(.*\)$/header = "Authorization: Bearer \1
   curl --config - --noproxy '*' --cacert "$etc/tls.crt" --connect-to "$host:$port:127.0.0.1:$port" \
     --max-time 10 -sS -o /dev/null -w '%{http_code}' "https://$host:$port/v1/library/tracks")
 [[ $status == 200 ]] || { echo "Private track library returned HTTP $status" >&2; exit 1; }
+admin_status=$(sed -n 's/^MAP_LIBRARY_ADMIN_TOKEN=\(.*\)$/header = "Authorization: Bearer \1"/p' "$etc/admin.env" |
+  curl --config - --noproxy '*' --cacert "$etc/tls.crt" --connect-to "$host:$port:127.0.0.1:$port" \
+    --max-time 10 -sS -o /dev/null -w '%{http_code}' "https://$host:$port/admin/tracks/api/tracks")
+[[ $admin_status == 200 ]] || { echo "Track administration returned HTTP $admin_status" >&2; exit 1; }
 pin=$(openssl x509 -in "$etc/tls.crt" -outform der | openssl dgst -sha256 -binary | od -An -tx1 | tr -d ' \n')
 printf 'https://%s:%s#sha256=%s\n' "$host" "$port" "$pin" > "$tmp/phone-connection"
 sed -n 's/^MAP_GATEWAY_TOKEN=//p' "$etc/service.env" >> "$tmp/phone-connection"
 install -m 600 "$tmp/phone-connection" "$etc/phone-connection"
 echo "Ready. Phone HTTPS address and token: $etc/phone-connection (root only). Incoming TCP $port is required."
+echo "Track administration: https://$host:$port/admin/tracks (separate credential in $etc/admin.env)."

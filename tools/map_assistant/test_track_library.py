@@ -18,6 +18,7 @@ from psycopg2.extensions import make_dsn
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 from server import Gateway
+import track_console
 from library_admin import migrate
 from track_catalog import MAX_BYTES, PRIMARY_OWNER, TrackCatalog
 
@@ -62,6 +63,8 @@ class TrackLibraryTests(unittest.IsolatedAsyncioTestCase):
         app = web.Application(client_max_size=128 * 1024)
         self.library = self.gateway.library
         self.library.register(app)
+        self.admin = {"Authorization": "Bearer " + "test-admin" * 4}
+        track_console.register(app, self.library, "test-admin" * 4)
         app.on_cleanup.append(self.gateway.close)
         self.client = TestClient(TestServer(app))
         await self.client.start_server()
@@ -230,3 +233,66 @@ class TrackLibraryTests(unittest.IsolatedAsyncioTestCase):
         digest = (await r.json())["library_id"]
         self.catalog.put(self.catalog.key(digest), b"wrong bytes")
         self.assertEqual(503, (await self.client.get(self.path + "/" + digest, headers=self.auth)).status)
+
+    async def test_console_requires_independent_credentials_and_edits_live_library(self):
+        path = "/admin/tracks/api/tracks"
+        for method, url in (("get", path), ("post", path), ("patch", path + "/1"),
+                            ("get", path + "/1/gpx"), ("get", path + "/1/shape")):
+            for headers in ({}, self.auth):
+                self.assertEqual(401, (await getattr(self.client, method)(url, headers=headers)).status)
+        self.assertEqual(401, (await self.client.get(self.path, headers=self.admin)).status)
+        page = await self.client.get("/admin/tracks")
+        self.assertIn("登录轨迹库", await page.text())
+        for asset in ("console.js", "console.css"):
+            self.assertEqual(200, (await self.client.get("/admin/tracks/" + asset)).status)
+        self.assertEqual(404, (await self.client.get("/admin/tracks/library.json")).status)
+        upload = await self.client.post(path, data=GPX, params={"filename": "archive-trip.gpx"}, headers=self.admin)
+        digest = (await upload.json())["library_id"]
+        listing = await self.client.get(path, headers=self.admin)
+        row, = (await listing.json())["tracks"]
+        item = path + "/" + row["id"]
+        self.assertEqual(PRIMARY_OWNER, row["owner"])
+        self.assertFalse(row["shared"])
+        shape = await (await self.client.get(item + "/shape", headers=self.admin)).json()
+        self.assertEqual(2, len(shape["coordinates"]))
+
+        async def edit(action, **fields):
+            return await self.client.patch(item, json={"action": action, **fields}, headers=self.admin)
+
+        friend = {"Authorization": "Bearer other-token"}
+        self.assertEqual(404, (await self.client.get(self.path + "/" + digest, headers=friend)).status)
+        self.assertEqual(400, (await edit("rename", name="  ")).status)
+        self.assertEqual(200, (await edit("rename", name="周末北坡")).status)
+        self.assertEqual(200, (await edit("share")).status)
+        for word in ("周末", "archive-trip.gpx"):
+            phone = await self.client.get(self.path, params={"q": word}, headers=friend)
+            found, = (await phone.json())["tracks"]
+            self.assertEqual(("周末北坡", digest), (found["name"], found["library_id"]))
+        self.assertEqual(200, (await edit("archive")).status)
+        for headers in (friend, self.auth):
+            self.assertEqual(404, (await self.client.get(self.path + "/" + digest, headers=headers)).status)
+        self.assertEqual(409, (await self.client.post(path, data=GPX, headers=self.admin)).status)
+        self.assertEqual(409, (await edit("share")).status)
+        archived = await self.client.get(path, params={"view": "archived"}, headers=self.admin)
+        self.assertEqual([row["id"]], [t["id"] for t in (await archived.json())["tracks"]])
+        self.assertEqual(GPX, await (await self.client.get(item + "/gpx", headers=self.admin)).read())
+        self.assertEqual(200, (await edit("restore")).status)
+        self.assertEqual(404, (await self.client.get(self.path + "/" + digest, headers=friend)).status)
+        self.assertEqual(GPX, await (await self.client.get(self.path + "/" + digest, headers=self.auth)).read())
+
+    async def test_console_shared_copies_and_archived_owner(self):
+        path = "/admin/tracks/api/tracks"
+        for owner in (PRIMARY_OWNER, "other"):
+            self.library.store(owner, GPX, "route.gpx")
+        other, personal = (await (await self.client.get(path, headers=self.admin)).json())["tracks"]
+
+        async def edit(row, action):
+            return await self.client.patch(path + "/" + row["id"], json={"action": action}, headers=self.admin)
+
+        self.assertEqual(200, (await edit(personal, "share")).status)
+        self.assertEqual(409, (await edit(other, "share")).status)
+        self.assertEqual(200, (await edit(other, "archive")).status)
+        only, = self.catalog.find("other", "", 0)["tracks"]
+        self.assertEqual(GPX, self.catalog.load("other", only["library_id"])[1])
+        self.assertEqual(200, (await edit(personal, "unshare")).status)
+        self.assertEqual([], self.catalog.find("other", "", 0)["tracks"])

@@ -11,7 +11,7 @@ import psycopg2
 from aiohttp import web
 from botocore.exceptions import BotoCoreError, ClientError
 
-from track_catalog import MAX_BYTES
+from track_catalog import ArchivedTrack, MAX_BYTES
 
 
 async def storage(operation, *args):
@@ -111,7 +111,9 @@ class TrackLibrary:
         return self.catalog.save(owner, digest, data, meta, geometry)
 
     async def upload(self, request):
-        owner = self.authenticate(request)
+        return await self.receive(request, self.authenticate(request))
+
+    async def receive(self, request, owner):
         filename = request.query.get("filename", "")
         if len(filename) > 200 or "\0" in filename:
             raise web.HTTPBadRequest()
@@ -125,6 +127,8 @@ class TrackLibrary:
                 data.extend(chunk)
             try:
                 result = await storage(self.store, owner, bytes(data), filename)
+            except ArchivedTrack:
+                raise web.HTTPConflict(text="archived_track") from None
             except (ValueError, OverflowError, ET.ParseError, LookupError):
                 raise web.HTTPBadRequest(text="Invalid GPX track") from None
         return web.json_response(result)
@@ -168,12 +172,16 @@ class TrackLibrary:
     async def download(self, request):
         owner = self.authenticate(request)
         row = await storage(self.catalog.load, owner, request.match_info["id"])
-        if row is None:
-            raise web.HTTPNotFound()
-        title, data = row
-        disposition = "attachment; filename*=UTF-8''" + quote(title + ".gpx", safe="")
-        return web.Response(
-            body=data,
-            content_type="application/gpx+xml",
-            headers={"Cache-Control": "private, no-store", "Content-Disposition": disposition},
-        )
+        return gpx_response(row)
+
+
+def gpx_response(row):
+    if row is None:
+        raise web.HTTPNotFound()
+    title, data = row
+    disposition = "attachment; filename*=UTF-8''" + quote(title + ".gpx", safe="")
+    return web.Response(
+        body=data,
+        content_type="application/gpx+xml",
+        headers={"Cache-Control": "private, no-store", "Content-Disposition": disposition},
+    )

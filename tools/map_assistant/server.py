@@ -15,6 +15,7 @@ from pathlib import Path
 from aiohttp import web
 
 import outdoors
+import track_console
 from track_catalog import CONFIG_PATH, PRIMARY_OWNER, TrackCatalog
 from track_library import TrackLibrary
 
@@ -513,6 +514,10 @@ def main():
     app.router.add_post("/v1/map/{action}", gateway.handle)
     app.router.add_post("/v1/weather/forecast", gateway.forecast)
     gateway.library.register(app)
+    admin_token = os.getenv("MAP_LIBRARY_ADMIN_TOKEN", "")
+    if hashlib.sha256(admin_token.encode()).hexdigest() in gateway.owners:
+        raise ValueError("Use a separate administrator token")
+    track_console.register(app, gateway.library, admin_token)
     app.on_cleanup.append(gateway.close)
     tls = None
     host = "127.0.0.1"

@@ -8,6 +8,7 @@ User=om-map-agent
 Group=om-map-agent
 WorkingDirectory=/var/lib/organicmaps-assistant
 EnvironmentFile=/etc/organicmaps-assistant/service.env
+EnvironmentFile=-/etc/organicmaps-assistant/admin.env
 Environment=MAP_STATE_DIR=/var/lib/organicmaps-assistant
 Environment=MAP_PORT=8443
 EnvironmentFile=-/etc/organicmaps-assistant/listener.env

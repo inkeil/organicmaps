@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import boto3
 import psycopg2
 from botocore.config import Config
+from psycopg2.errors import UniqueViolation
 from psycopg2.extras import RealDictCursor
 
 PRIMARY_OWNER = "personal"
@@ -27,6 +28,7 @@ CREATE TABLE IF NOT EXISTS library_tracks (
     shared boolean NOT NULL DEFAULT false,
     UNIQUE (owner, digest)
 );
+ALTER TABLE library_tracks ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS library_owner_seq ON library_tracks (owner,seq DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS library_shared_digest ON library_tracks (digest) WHERE shared;
 CREATE INDEX IF NOT EXISTS library_shared_seq ON library_tracks (seq DESC) WHERE shared;
@@ -35,8 +37,21 @@ CREATE INDEX IF NOT EXISTS library_search ON library_tracks USING gin (search gi
 """
 
 # A private copy takes precedence when an identical file is also shared.
-VISIBLE = """(t.owner = %s OR (t.shared AND NOT EXISTS (
-    SELECT 1 FROM library_tracks mine WHERE mine.owner = %s AND mine.digest = t.digest)))"""
+VISIBLE = """NOT t.archived AND (t.owner = %s OR (t.shared AND NOT EXISTS (
+    SELECT 1 FROM library_tracks mine WHERE mine.owner = %s AND mine.digest = t.digest AND NOT mine.archived)))"""
+
+
+class ArchivedTrack(Exception):
+    pass
+
+
+class AlreadyShared(Exception):
+    pass
+
+
+def search_terms(query):
+    for term in query.casefold().split():
+        yield "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
 
 
 class TrackCatalog:
@@ -98,8 +113,10 @@ class TrackCatalog:
                 # Only commit the catalogue row once the immutable, digest-addressed object exists.
                 self.put(self.key(digest), data)
             else:
-                cur.execute("SELECT title FROM library_tracks WHERE owner=%s AND digest=%s", (owner, digest))
-                title = cur.fetchone()[0]
+                cur.execute("SELECT title,archived FROM library_tracks WHERE owner=%s AND digest=%s", (owner, digest))
+                title, archived = cur.fetchone()
+                if archived and not verify:
+                    raise ArchivedTrack()
             if verify:
                 self.read_object(self.key(digest), digest)
         return {"ok": True, "library_id": digest, "name": title, "already_present": saved is None}
@@ -107,11 +124,9 @@ class TrackCatalog:
     def find(self, owner, query, offset, near=None, max_ascent_m=None):
         where = [VISIBLE]
         args = [owner, owner]
-        for term in query.casefold().split():
-            # User input is a literal substring, including SQL pattern characters.
-            escaped = term.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        for pattern in search_terms(query):
             where.append("t.search LIKE %s ESCAPE '!'")
-            args.append("%" + escaped + "%")
+            args.append(pattern)
         if max_ascent_m is not None:
             where.append("t.ascent_m <= %s")
             args.append(max_ascent_m)
@@ -140,4 +155,60 @@ class TrackCatalog:
             row = cur.fetchone()
         if row:
             return row[0], self.read_object(self.key(digest), digest)
+        return None
+
+    def admin_list(self, query, view, offset):
+        conditions = [{"active": "NOT archived", "shared": "shared AND NOT archived",
+                       "private": "NOT shared AND NOT archived", "archived": "archived"}[view]]
+        args = list(search_terms(query))
+        conditions.extend("search LIKE %s ESCAPE '!'" for _ in args)
+        with closing(self.connect()) as db, db.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT seq::text AS id, owner, title AS name, length_m, ascent_m, shared, archived, "
+                "start_lat, start_lon FROM library_tracks WHERE " + " AND ".join(conditions)
+                + " ORDER BY seq DESC LIMIT %s OFFSET %s", (*args, PAGE_SIZE + 1, offset))
+            rows = cur.fetchall()
+        return {"tracks": rows[:PAGE_SIZE], "has_more": len(rows) > PAGE_SIZE}
+
+    def admin_edit(self, seq, action, name=None):
+        with closing(self.connect()) as db, db, db.cursor() as cur:
+            cur.execute("SELECT title,search,archived FROM library_tracks WHERE seq=%s FOR UPDATE", (seq,))
+            row = cur.fetchone()
+            if not row:
+                return False
+            title, aliases, archived = row
+            if action == "rename":
+                # Keep aliases from the GPX and the original upload filename across renames.
+                aliases = aliases.removeprefix(title.casefold() + " ")
+                cur.execute("UPDATE library_tracks SET title=%s, search=%s WHERE seq=%s",
+                            (name, name.casefold() + " " + aliases, seq))
+            elif action in ("share", "unshare"):
+                if archived:
+                    raise ArchivedTrack()
+                try:
+                    cur.execute("UPDATE library_tracks SET shared=%s WHERE seq=%s", (action == "share", seq))
+                except UniqueViolation:
+                    raise AlreadyShared() from None
+            elif action == "archive":
+                cur.execute("UPDATE library_tracks SET shared=false, archived=true WHERE seq=%s", (seq,))
+            elif action == "restore":
+                cur.execute("UPDATE library_tracks SET archived=false WHERE seq=%s", (seq,))
+            else:
+                raise ValueError("Unknown edit")
+        return True
+
+    def admin_shape(self, seq):
+        with closing(self.connect()) as db, db.cursor() as cur:
+            cur.execute("SELECT ST_AsGeoJSON(ST_Simplify(path::geometry,0.0001,true)) FROM library_tracks "
+                        "WHERE seq=%s", (seq,))
+            row = cur.fetchone()
+        return json.loads(row[0]) if row else None
+
+    def admin_download(self, seq):
+        with closing(self.connect()) as db, db.cursor() as cur:
+            cur.execute("SELECT title,digest FROM library_tracks WHERE seq=%s", (seq,))
+            row = cur.fetchone()
+        if row:
+            title, digest = row
+            return title, self.read_object(self.key(digest), digest)
         return None

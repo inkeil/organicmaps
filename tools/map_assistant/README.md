@@ -1,6 +1,6 @@
 # Android 地图对话服务
 
-单用户 Linux 服务通过 HTTPS 接受 Android 对话请求，并通过标准输入输出连接 Codex App Server 0.172.0-alpha.2。Codex 使用 DeepSeek 官方 Responses 接口。手机执行已注册的地图工具；发送文字时只传文字，模型需要地图资料时才由手机返回工具结果。GPX 附件在本地解析。公网搜索会向 Waymarked Trails 发送搜索词，远程导入读取对应的 OpenStreetMap 徒步路线主线。
+Linux 网关通过 HTTPS 接受 Android 对话请求，并通过标准输入输出连接 Codex App Server 0.172.0-alpha.2。Codex 使用 DeepSeek 官方 Responses 接口。手机执行已注册的地图工具；发送文字时只传文字，模型需要地图资料时才由手机返回工具结果。GPX 附件在本地解析。公网搜索会向 Waymarked Trails 发送搜索词，远程导入读取对应的 OpenStreetMap 徒步路线主线。
 
 ## 安装
 
@@ -35,8 +35,8 @@ sudo cat /etc/organicmaps-assistant/phone-connection
 - 问「这个地点附近，周末适合走哪条线？」或「从我当前位置出发，周末想走一条四小时以内的线」。前者使用会话中的地图点，后者需要定位权限和最近 15 分钟内的手机定位。手机查找记录起点在 30 公里内的已保存轨迹，同时按范围检索 Waymarked Trails，每种来源最多展示四条。结合已有的里程、爬升、起点及已知最高点的周末预报比较。距离为起点直线距离，实际路况和通行情况需另行核实。
 - 问「手机收藏里有哪几条西山轨迹？」；问线上路线时可使用「在线搜索 Westweg」。在线候选注明数据来源，并可继续要求导入选中的路线。搜索词、路线及路况的覆盖取决于数据源。
 - 选取 GPX 后说「帮我导入这个文件」，或对已保存轨迹说「在第 5 公里标一个水源」。成功后点「在地图上查看」。网络中断可重试同一轮请求；打开「离线工具」可直接使用本地操作。
-- 在服务器运行 `systemctl status organicmaps-assistant` 查看状态。会话及重试记录位于 `/var/lib/organicmaps-assistant`，认证配置位于 `/etc/organicmaps-assistant`。配置使用单个私人访问令牌。
-- 服务回归测试使用 `python3 -m unittest test_server`（本目录，依赖 aiohttp）。Android 的 `MapChatLiveTest` 在设置 `MAP_TEST_ENDPOINT` 和 `MAP_TEST_TOKEN` 后可验证真实 TLS、模型与天气、在线搜索工具，消耗测试提供商的模型额度。
+- 在服务器运行 `systemctl status organicmaps-assistant` 查看状态。会话及重试记录位于 `/var/lib/organicmaps-assistant`，认证配置位于 `/etc/organicmaps-assistant`。原有令牌对应 personal 账号。
+- 服务回归测试使用 `python3 -m unittest test_server`（本目录，依赖 aiohttp、psycopg2 和 boto3）。Android 的 `MapChatLiveTest` 在设置 `MAP_TEST_ENDPOINT` 和 `MAP_TEST_TOKEN` 后可验证真实 TLS、模型与天气、在线搜索工具，消耗测试提供商的模型额度。
 
 ## 天气转发与登山公告
 
@@ -54,12 +54,23 @@ sudo cat /etc/organicmaps-assistant/phone-connection
 
 在聊天菜单点“查看远程轨迹库”，或说“从远程库找秦岭环线”。远程索引返回名称、起点、记录里程和有完整海拔时的累计爬升。明确说“把远程库里的秦岭环线导入地图”且只有一个匹配时可以直接导入；有多条相近线路时，可按列表回复“导入第二条”。导入成功后点“在地图上查看”。已导入的轨迹可离线打开。同一份 GPX 重试上传或导入会按原文件的 SHA-256 去重。公开线路仍可通过原有的 Waymarked Trails 搜索。
 
-网关在 `/var/lib/organicmaps-assistant/track-library.sqlite` 持久化索引和原始 GPX。服务令牌是该个人库的访问凭据，配对到同一私人网关的设备可以共享。备份时使用 SQLite 的 backup 命令，或在停止服务后复制数据库。
+路线名称、搜索别名、分段几何、里程、爬升和归属保存在 PostgreSQL 的 `organicmaps_tracks` 数据库、`library_tracks` 表。PostGIS 按实际记录线段匹配附近路线，两个断开的轨迹段之间保留空白。GPX 原始字节保存在私有 S3 兼容空间的 `track-library/gpx/<摘要前两位>/<SHA-256>.gpx`。手机通过网关鉴权下载，备份需要同时覆盖 PostgreSQL、对象空间和网关配置。
+
+### 部署和迁移
+
+1. 准备一个禁止匿名读取的 Linode Object Storage 空间，给网关使用的密钥授予该空间 `track-library/gpx/*` 的读写权限。已有私有空间也可使用该前缀。
+2. 在 VPS 上运行 `sudo ./install.sh 公网地址 18443`。首次配置时按提示填写 S3 服务地址、区域、空间名和密钥。密钥只输入在 VPS 终端。配置文件为 `/etc/organicmaps-assistant/library.json`，权限为 `root:om-map-agent 0640`。默认在本机安装 PostgreSQL、PostGIS 和 pg_trgm，通过本地 Unix 套接字连接。使用已有 PostgreSQL 时，可提前在该 JSON 中设置 `database_dsn`，并由数据库管理员在目标库启用 `postgis`、`pg_trgm`，为服务账号提供建表和索引权限。
+3. 升级先验证数据库和对象读写，并检查匿名请求读取探测对象的结果。发现旧 `/var/lib/organicmaps-assistant/track-library.sqlite` 时，安装器停止旧网关写入，按原顺序迁移，逐份回读并校验 SHA-256，再启动新版。重复执行会复用已有轨迹，源文件保留在原处。迁移报错时旧版本可继续服务，修正错误后重跑即可。
+4. 看到 `Ready` 后，使用已配对的手机打开「查看远程轨迹库」，选原有路线导入。新对话中可以问“查远程库里距这个地图点 20 公里内、累计爬升不超过 800 米的路线”。距离取到最近记录线段的直线距离，筛选爬升时只返回海拔记录完整的轨迹。
+
+需要给另一个人配对时，在服务器上用 `openssl rand -hex 32` 生成他的独立令牌，把原始令牌通过私有渠道提供给他的手机。在 `library.json` 的 `account_tokens` 对象中，将账号名映射到该令牌原文（不带换行）的 SHA-256 小写十六进制摘要，然后重启网关。账号名使用 1 至 64 个英文字母、数字、下划线或短横线。沿用同一账号名可以轮换令牌。原有配对令牌和旧 GPX 都归属 `personal`。每个账号只能读取自己的私有轨迹及管理员共享的线路。管理员可在 `library_tracks` 表按 `owner` 和完整 `digest` 将 `shared` 设为 true，使其他已配对账号也能读取该线路。
+
+测试完整的网关、迁移和查询流程时，在一次性测试数据库启用 `postgis` 和 `pg_trgm`，设置 `MAP_TEST_POSTGRES_DSN`，安装测试依赖 `moto[s3]` 后运行 `python3 -m unittest discover -v`。每个轨迹库测试使用独立 PostgreSQL schema。
 
 | 接口 | 用途 |
 | --- | --- |
 | `POST /v1/library/tracks?filename=example.gpx` | 请求正文为 GPX 原始字节。每个文件最多 8 MiB，至少包含一段有两个点的轨迹或路线。返回稳定的 `library_id`。 |
-| `GET /v1/library/tracks?q=关键词&offset=0` | 按轨迹名或上传时的文件名搜索，省略搜索词可列出轨迹，使用 `next_offset` 翻页。 |
+| `GET /v1/library/tracks?q=关键词&offset=0` | 按轨迹名或上传时的文件名搜索，省略搜索词可列出轨迹，使用 `next_offset` 翻页。可同时传 `latitude`、`longitude`、`radius_km`，也可选传 `max_ascent_m`。 |
 | `GET /v1/library/tracks/{library_id}` | 下载原始文件。手机校验摘要后交给已有的地图导入器。 |
 
 所有接口均使用与聊天相同的 Bearer 令牌。模型接收轨迹摘要和 ID；附件字节通过手机与配对网关之间的 HTTPS 连接传输。

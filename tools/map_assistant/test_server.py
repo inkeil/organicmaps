@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import tempfile
 import unittest
@@ -16,7 +17,8 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
-        self.g = Gateway(Path(self.directory.name), "test-token", "unused")
+        self.g = Gateway(Path(self.directory.name), "test-token", "unused",
+                         account_tokens={"friend": hashlib.sha256(b"friend-token").hexdigest()})
         self.g.start = AsyncMock()
         self.g.rpc = AsyncMock(
             side_effect=[{"thread": {"id": "t"}}, {"turn": {"id": "u"}}]
@@ -95,3 +97,21 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({"error": "turn_interrupted"}, json.loads(row[0]))
         finally:
             restarted.db.close()
+
+    async def test_paired_accounts_cannot_poll_or_complete_each_others_turns(self):
+        await self.post("turn", message="private route")
+        other = {"Authorization": "Bearer friend-token"}
+        for action in ("poll", "result"):
+            r = await self.client.post("/v1/map/" + action, json=self.base, headers=other)
+            self.assertEqual(404, r.status)
+        self.g.rpc.side_effect = [{"thread": {"id": "friend-thread"}}, {"turn": {"id": "turn"}}]
+        r = await self.client.post("/v1/map/turn", json={**self.base, "message": "another route"}, headers=other)
+        self.assertEqual(200, r.status)
+        first = self.g.active[self.base["session"]]
+        second = self.g.active["friend:" + self.base["session"]]
+        self.assertEqual("friend", second["owner"])
+        self.g.finish(second, {"answer": "second"})
+        self.g.finish(first, {"answer": "first"})
+        self.assertEqual({"answer": "first"}, await (await self.post("poll")).json())
+        r = await self.client.post("/v1/map/poll", json=self.base, headers=other)
+        self.assertEqual({"answer": "second"}, await r.json())

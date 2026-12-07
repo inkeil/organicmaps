@@ -3,10 +3,11 @@
 import asyncio
 import contextlib
 import datetime
-import hmac
+import hashlib
 import json
 import os
 import sqlite3
+import re
 import ssl
 import uuid
 from pathlib import Path
@@ -14,13 +15,14 @@ from pathlib import Path
 from aiohttp import web
 
 import outdoors
+from track_catalog import CONFIG_PATH, PRIMARY_OWNER, TrackCatalog
 from track_library import TrackLibrary
 
 HERE = Path(__file__).resolve().parent
 SCHEMA = HERE / "../../android/app/src/main/res/raw/map_agent_tools.json"
 INSTRUCTIONS = """你是手机上的户外地图助手。使用用户的语言。查询本机轨迹调用 search_tracks；
 线上搜索用 search_online_tracks，导入选定线上线路用 import_online_track。列出名称、来源和原始链接。路线搜索结果不能证明当前路况。
-用户说远程库、私有库或要求通过名字导入一条线路时，先用 search_library_tracks 找候选。明确要导入且唯一匹配时直接调用 import_library_track，使用候选的完整 library_id。多条相似时列出名称、里程和编号，待用户选中。库空时提示可选 GPX 并要求存入远程库。
+用户说远程库、私有库或要求通过名字导入一条线路时，先用 search_library_tracks 找候选。明确要导入且唯一匹配时直接调用 import_library_track，使用候选的完整 library_id。多条相似时列出名称、里程和编号，待用户选中。库空时提示可选 GPX 并要求存入远程库。查远程库附近路线时先用 get_map_context 核对参考点，再传 latitude、longitude、radius_km；返回距离是到最近线路的直线距离。用户指定爬升上限时传 max_ascent_m。
 只有用户明确要求上传或存入远程库才用 save_library_attachment。普通附件导入用 import_track。旧会话没有新工具时，查库用 search_tracks(query="library:关键词")，导入用 import_online_track(relation_id="library:完整ID")，存入库用 import_track(attachment_id="library:附件ID")。
 地图选区和可导入附件调用 get_map_context；逐日或逐小时天气用 get_weather_forecast。
 登山口开放、封闭和管控问题先查地图上下文，入口不明确时询问用户。用 search_trail_notices 查地名和区县。
@@ -32,13 +34,19 @@ INSTRUCTIONS = """你是手机上的户外地图助手。使用用户的语言�
 
 
 class Gateway:
-    def __init__(self, state_dir, token, key):
+    def __init__(self, state_dir, token, key, catalog=None, account_tokens=None):
         self.dir = state_dir.resolve()
         self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.workspace = self.dir / "workspace"
         self.workspace.mkdir(exist_ok=True)
-        self.token, self.key = token, key
-        self.library = TrackLibrary(self.dir, self.authenticate)
+        self.key = key
+        self.owners = {hashlib.sha256(token.encode()).hexdigest(): PRIMARY_OWNER}
+        for owner, digest in (account_tokens or {}).items():
+            if (not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", owner) or owner == PRIMARY_OWNER
+                    or not re.fullmatch(r"[0-9a-f]{64}", digest) or digest in self.owners):
+                raise ValueError("Invalid library account or duplicate token")
+            self.owners[digest] = owner
+        self.library = TrackLibrary(catalog, self.authenticate)
         self.db = sqlite3.connect(self.dir / "threads.db")
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, thread TEXT UNIQUE)"
@@ -229,7 +237,7 @@ class Gateway:
             run["searches"].add(task)
             task.add_done_callback(run["searches"].discard)
         elif name in self.allowed:
-            call = str(uuid.uuid5(uuid.UUID(run["id"]), params["callId"]))
+            call = str(uuid.uuid5(uuid.UUID(run["id"].rsplit(":", 1)[-1]), params["callId"]))
             run["calls"][call] = (msg_id, {"id": call, "name": name, "arguments": args})
             self.notify(run)
         else:
@@ -238,10 +246,10 @@ class Gateway:
 
     async def search_library(self, run, msg_id, args):
         try:
-            result = await self.library.query(args)
+            result = await self.library.query(run["owner"], args)
         except ValueError:
             result = {"ok": False, "error": "invalid_library_arguments"}
-        except sqlite3.Error:
+        except web.HTTPServiceUnavailable:
             result = {"ok": False, "error": "track_library_unavailable"}
         if self.active.get(run["session"]) is run:
             await self.tool_result(msg_id, result)
@@ -337,14 +345,17 @@ class Gateway:
             self.loaded.clear()
 
     def authenticate(self, req):
-        if not hmac.compare_digest(
-            req.headers.get("Authorization", "").encode(),
-            ("Bearer " + self.token).encode(),
-        ):
+        header = req.headers.get("Authorization", "")
+        scheme, _, token = header.partition(" ")
+        if scheme != "Bearer" or not token:
             raise web.HTTPUnauthorized()
+        owner = self.owners.get(hashlib.sha256(token.encode()).hexdigest())
+        if owner is None:
+            raise web.HTTPUnauthorized()
+        return owner
 
     async def handle(self, req):
-        self.authenticate(req)
+        owner = self.authenticate(req)
         try:
             b = await req.json()
             if not isinstance(b, dict):
@@ -353,6 +364,9 @@ class Gateway:
             rid = str(uuid.UUID(b["request"]))
         except (ValueError, KeyError, TypeError, AttributeError):
             raise web.HTTPBadRequest()
+        # Preserve existing personal sessions. UUID input cannot inject this owner prefix.
+        if owner != PRIMARY_OWNER:
+            session, rid = f"{owner}:{session}", f"{owner}:{rid}"
         action = req.match_info["action"]
         if action == "turn":
             question = b.get("message")
@@ -365,7 +379,7 @@ class Gateway:
                 if row and row != (session, question):
                     raise web.HTTPConflict()
                 if not row:
-                    await self.begin(session, rid, question)
+                    await self.begin(owner, session, rid, question)
         elif action == "result":
             async with self.lock:
                 run = self.active.get(session)
@@ -402,7 +416,7 @@ class Gateway:
             snapshot.update(revision=run["revision"], partial=run["partial"])
         return web.json_response(snapshot)
 
-    async def begin(self, session, rid, message):
+    async def begin(self, owner, session, rid, message):
         if session in self.active or len(self.active) >= 16:
             raise web.HTTPConflict()
         await self.start()
@@ -435,6 +449,7 @@ class Gateway:
         self.db.commit()
         run = {
             "id": rid,
+            "owner": owner,
             "session": session,
             "thread": thread,
             "text": "",
@@ -489,8 +504,10 @@ def main():
     if len(token) < 32:
         raise SystemExit("MAP_GATEWAY_TOKEN requires at least 32 characters")
     os.umask(0o077)
+    settings = json.loads(Path(os.getenv("MAP_LIBRARY_CONFIG", CONFIG_PATH)).read_text())
     gateway = Gateway(
-        Path(os.environ["MAP_STATE_DIR"]), token, os.environ["DEEPSEEK_API_KEY"]
+        Path(os.environ["MAP_STATE_DIR"]), token, os.environ["DEEPSEEK_API_KEY"],
+        TrackCatalog.from_config(settings), settings.get("account_tokens")
     )
     app = web.Application(client_max_size=128 * 1024)
     app.router.add_post("/v1/map/{action}", gateway.handle)

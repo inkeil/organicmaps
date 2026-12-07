@@ -3,16 +3,22 @@
 import asyncio
 import hashlib
 import math
-import sqlite3
-from contextlib import closing
 from pathlib import Path
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
+import psycopg2
 from aiohttp import web
+from botocore.exceptions import BotoCoreError, ClientError
 
-MAX_BYTES = 8 * 1024 * 1024
-PAGE_SIZE = 12
+from track_catalog import MAX_BYTES
+
+
+async def storage(operation, *args):
+    try:
+        return await asyncio.to_thread(operation, *args)
+    except (psycopg2.Error, BotoCoreError, ClientError, OSError):
+        raise web.HTTPServiceUnavailable(text="Track library storage unavailable") from None
 
 
 class GpxTree(ET.TreeBuilder):
@@ -43,7 +49,7 @@ def describe_gpx(data, fallback):
     length = ascent = 0
     first = None
     complete_elevation = True
-    has_line = False
+    lines = []
     for line in root:
         if line.tag == ns + "trk":
             segments = (s.iterfind(ns + "trkpt") for s in line.iterfind(ns + "trkseg"))
@@ -55,6 +61,7 @@ def describe_gpx(data, fallback):
         if name and name not in names and len(names) < 24:
             names.append(name)
         for segment in segments:
+            coordinates = []
             previous = previous_ele = None
             for point in segment:
                 pos = float(point.get("lat", "nan")), float(point.get("lon", "nan"))
@@ -65,7 +72,6 @@ def describe_gpx(data, fallback):
                 if elevation is not None and not math.isfinite(elevation):
                     raise ValueError("Invalid elevation")
                 if previous is not None:
-                    has_line = True
                     length += distance(previous, pos)
                     if previous_ele is None or elevation is None:
                         complete_elevation = False
@@ -73,56 +79,41 @@ def describe_gpx(data, fallback):
                         ascent += max(0, elevation - previous_ele)
                 if first is None:
                     first = pos
+                coordinates.append((pos[1], pos[0]))
                 previous, previous_ele = pos, elevation
-    if not has_line:
+            if len(coordinates) >= 2:
+                lines.append(coordinates)
+    if not lines:
         raise ValueError("Expected a track or route with at least two connected points")
     title = (title or "").strip() or next(iter(names), None) or Path(fallback).stem.strip() or "GPX"
     title = " ".join(title.split())[:160]
     search = " ".join([title, *names, fallback]).casefold()
-    return title, search, round(length), round(ascent) if complete_elevation else None, *first
+    if complete_elevation and ascent >= 2**63:
+        raise ValueError("Invalid cumulative elevation")
+    meta = (title, search, round(length), round(ascent) if complete_elevation else None, *first)
+    return meta, {"type": "MultiLineString", "coordinates": lines}
 
 
 class TrackLibrary:
-    def __init__(self, state_dir, authenticate):
-        self.path = Path(state_dir) / "track-library.sqlite"
+    def __init__(self, catalog, authenticate):
+        self.catalog = catalog
         self.authenticate = authenticate
         self.uploads = asyncio.Semaphore(2)
-        with closing(sqlite3.connect(self.path)) as db:
-            db.execute("""CREATE TABLE IF NOT EXISTS tracks (
-                id TEXT PRIMARY KEY, title TEXT NOT NULL, search TEXT NOT NULL, length_m INTEGER NOT NULL,
-                ascent_m INTEGER, start_lat REAL NOT NULL, start_lon REAL NOT NULL,
-                gpx BLOB NOT NULL)""")
 
     def register(self, app):
         app.router.add_get("/v1/library/tracks", self.search)
         app.router.add_post("/v1/library/tracks", self.upload)
         app.router.add_get("/v1/library/tracks/{id:[0-9a-f]{64}}", self.download)
 
-    def store(self, data, filename):
+    def store(self, owner, data, filename):
         digest = hashlib.sha256(data).hexdigest()
-        with closing(sqlite3.connect(self.path)) as db, db:
-            row = db.execute("SELECT title FROM tracks WHERE id=?", (digest,)).fetchone()
-            if row:
-                return {"ok": True, "library_id": digest, "name": row[0], "already_present": True}
-            meta = describe_gpx(data, filename)
-            saved = (
-                db.execute(
-                    "INSERT INTO tracks VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-                    (digest, *meta, data),
-                ).rowcount
-                == 1
-            )
-            title = (
-                meta[0]
-                if saved
-                else db.execute("SELECT title FROM tracks WHERE id=?", (digest,)).fetchone()[0]
-            )
-        return {"ok": True, "library_id": digest, "name": title, "already_present": not saved}
+        meta, geometry = describe_gpx(data, filename)
+        return self.catalog.save(owner, digest, data, meta, geometry)
 
     async def upload(self, request):
-        self.authenticate(request)
+        owner = self.authenticate(request)
         filename = request.query.get("filename", "")
-        if len(filename) > 200:
+        if len(filename) > 200 or "\0" in filename:
             raise web.HTTPBadRequest()
         async with self.uploads:
             data = bytearray()
@@ -133,57 +124,50 @@ class TrackLibrary:
                     )
                 data.extend(chunk)
             try:
-                result = await asyncio.to_thread(self.store, bytes(data), filename)
+                result = await storage(self.store, owner, bytes(data), filename)
             except (ValueError, OverflowError, ET.ParseError, LookupError):
                 raise web.HTTPBadRequest(text="Invalid GPX track") from None
         return web.json_response(result)
 
-    def find(self, query, offset):
-        with closing(sqlite3.connect(self.path)) as db:
-            db.row_factory = sqlite3.Row
-            terms = query.casefold().split()
-            conditions = " AND ".join("instr(search, ?) > 0" for _ in terms) or "1"
-            rows = db.execute(
-                "SELECT id AS library_id,title AS name,length_m,ascent_m,start_lat,start_lon "
-                f"FROM tracks WHERE {conditions} ORDER BY rowid DESC LIMIT ? OFFSET ?",
-                (*terms, PAGE_SIZE + 1, offset),
-            ).fetchall()
-        result = {"ok": True, "source": "private_gpx_library", "tracks": [dict(r) for r in rows[:PAGE_SIZE]]}
-        if len(rows) > PAGE_SIZE:
-            result["next_offset"] = offset + PAGE_SIZE
-        return result
-
-    async def query(self, args):
+    async def query(self, owner, args):
         query, offset = args.get("query", ""), args.get("offset", 0)
-        if (
-            args.keys() - {"query", "offset"}
-            or not isinstance(query, str)
-            or len(query) > 160
-            or type(offset) is not int
-            or not 0 <= offset <= 999999999
-        ):
-            raise ValueError("Invalid search")
-        return await asyncio.to_thread(self.find, query.strip(), offset)
+        near_keys = ("latitude", "longitude", "radius_km")
+        if (args.keys() - {"query", "offset", "max_ascent_m", *near_keys}
+                or not isinstance(query, str) or len(query) > 160 or "\0" in query
+                or type(offset) is not int or not 0 <= offset <= 999999999):
+            raise ValueError("Invalid library search")
+        near = None
+        if any(k in args for k in near_keys):
+            near = tuple(args.get(k) for k in near_keys)
+            if (any(type(v) not in (int, float) for v in near)
+                    or not (-90 <= near[0] <= 90 and -180 <= near[1] <= 180 and 0 < near[2] <= 500)):
+                raise ValueError("Invalid radius search")
+        ascent = args.get("max_ascent_m")
+        if "max_ascent_m" in args and (type(ascent) is not int or not 0 <= ascent <= 1000000):
+            raise ValueError("Invalid ascent limit")
+        return await storage(self.catalog.find, owner, query, offset, near, ascent)
 
     async def search(self, request):
-        self.authenticate(request)
-        query, offset = request.query.get("q", "").strip(), request.query.get("offset", "0")
+        owner = self.authenticate(request)
+        params = request.query
+        offset = params.get("offset", "0")
         if not offset.isascii() or not offset.isdigit() or len(offset) > 9:
             raise web.HTTPBadRequest()
         try:
-            result = await self.query({"query": query, "offset": int(offset)})
+            args = {"query": params.get("q", ""), "offset": int(offset)}
+            for key in ("latitude", "longitude", "radius_km"):
+                if key in params:
+                    args[key] = float(params[key])
+            if "max_ascent_m" in params:
+                args["max_ascent_m"] = int(params["max_ascent_m"])
+            result = await self.query(owner, args)
         except ValueError:
             raise web.HTTPBadRequest() from None
         return web.json_response(result, headers={"Cache-Control": "private, no-store"})
 
-    def load(self, digest):
-        with closing(sqlite3.connect(self.path)) as db:
-            row = db.execute("SELECT title,gpx FROM tracks WHERE id=?", (digest,)).fetchone()
-        return row
-
     async def download(self, request):
-        self.authenticate(request)
-        row = await asyncio.to_thread(self.load, request.match_info["id"])
+        owner = self.authenticate(request)
+        row = await storage(self.catalog.load, owner, request.match_info["id"])
         if row is None:
             raise web.HTTPNotFound()
         title, data = row

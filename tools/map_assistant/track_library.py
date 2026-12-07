@@ -11,7 +11,7 @@ import psycopg2
 from aiohttp import web
 from botocore.exceptions import BotoCoreError, ClientError
 
-from track_catalog import ArchivedTrack, MAX_BYTES
+from track_catalog import AlreadyShared, ArchivedTrack, MAX_BYTES
 
 
 async def storage(operation, *args):
@@ -103,17 +103,43 @@ class TrackLibrary:
     def register(self, app):
         app.router.add_get("/v1/library/tracks", self.search)
         app.router.add_post("/v1/library/tracks", self.upload)
+        app.router.add_post("/v1/library/shared-tracks", self.upload_shared)
+        path = "/v1/library/tracks/{id:[0-9a-f]{64}}/sharing"
+        app.router.add_get(path, self.sharing)
+        app.router.add_post(path, self.sharing)
         app.router.add_get("/v1/library/tracks/{id:[0-9a-f]{64}}", self.download)
 
-    def store(self, owner, data, filename):
+    def store(self, owner, data, filename, share=False):
         digest = hashlib.sha256(data).hexdigest()
         meta, geometry = describe_gpx(data, filename)
-        return self.catalog.save(owner, digest, data, meta, geometry)
+        return self.catalog.save(owner, digest, data, meta, geometry, share=share)
 
     async def upload(self, request):
         return await self.receive(request, self.authenticate(request))
 
-    async def receive(self, request, owner):
+    async def upload_shared(self, request):
+        return await self.receive(request, self.authenticate(request), share=True)
+
+    async def sharing(self, request):
+        owner = self.authenticate(request)
+        shared = None
+        if request.method == "POST":
+            try:
+                data = await request.json()
+            except (ValueError, UnicodeError):
+                raise web.HTTPBadRequest() from None
+            if not isinstance(data, dict) or set(data) != {"shared"} or type(data["shared"]) is not bool:
+                raise web.HTTPBadRequest()
+            shared = data["shared"]
+        try:
+            result = await storage(self.catalog.owner_sharing, owner, request.match_info["id"], shared)
+        except AlreadyShared:
+            raise web.HTTPConflict(text="another_copy_shared") from None
+        if result is None:
+            raise web.HTTPNotFound()
+        return web.json_response(result, headers={"Cache-Control": "private, no-store"})
+
+    async def receive(self, request, owner, share=False):
         filename = request.query.get("filename", "")
         if len(filename) > 200 or "\0" in filename:
             raise web.HTTPBadRequest()
@@ -126,7 +152,9 @@ class TrackLibrary:
                     )
                 data.extend(chunk)
             try:
-                result = await storage(self.store, owner, bytes(data), filename)
+                result = await storage(self.store, owner, bytes(data), filename, share)
+            except AlreadyShared:
+                raise web.HTTPConflict(text="another_copy_shared") from None
             except ArchivedTrack:
                 raise web.HTTPConflict(text="archived_track") from None
             except (ValueError, OverflowError, ET.ParseError, LookupError):

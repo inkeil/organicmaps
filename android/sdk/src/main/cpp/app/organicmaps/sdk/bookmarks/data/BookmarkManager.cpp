@@ -347,6 +347,32 @@ JNIEXPORT jlongArray Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nat
   return jni::ToJavaLongArray(env, ids);
 }
 
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeExportTrackGpx(
+    JNIEnv * env, jclass, jlong trackId, jstring path, jobject callback)
+{
+  auto const & manager = frm()->GetBookmarkManager();
+  auto const id = static_cast<kml::TrackId>(trackId);
+  if (id == kml::kTempRelationTrackId || !manager.HasTrack(id))
+    return false;
+  auto const * track = manager.GetTrack(id);
+  auto data = std::make_shared<kml::FileData>();
+  kml::SetDefaultStr(data->m_categoryData.m_name, track->GetName());
+  data->m_tracksData.push_back(track->GetData());
+  auto method = jni::GetMethodID(env, callback, "onExported", "(Z)V");
+  GetPlatform().RunTask(Platform::Thread::File, [data, dest = jni::ToNativeString(env, path), method,
+                                                 listener = jni::make_global_ref_safe(callback)]()
+  {
+    bool const ok = SaveKmlFileSafe(*data, dest, FileType::Gpx);
+    GetPlatform().RunTask(Platform::Thread::Gui, [listener, method, ok]()
+    {
+      auto * e = jni::GetEnv();
+      e->CallVoidMethod(*listener, method, static_cast<jboolean>(ok));
+      jni::HandleJavaException(e);
+    });
+  });
+  return true;
+}
+
 JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeGetTrackAnchor(JNIEnv * env,
                                                                                                     jclass,
                                                                                                     jlong trackId)

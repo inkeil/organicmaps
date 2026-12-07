@@ -296,3 +296,49 @@ class TrackLibraryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(GPX, self.catalog.load("other", only["library_id"])[1])
         self.assertEqual(200, (await edit(personal, "unshare")).status)
         self.assertEqual([], self.catalog.find("other", "", 0)["tracks"])
+
+    async def test_owner_can_publish_and_withdraw_without_admin_access(self):
+        digest = hashlib.sha256(GPX).hexdigest()
+        path = self.path + "/" + digest
+        visibility = path + "/sharing"
+        other = {"Authorization": "Bearer other-token"}
+        async def read(auth):
+            return await self.client.get(visibility, headers=auth)
+        async def write(auth, **data):
+            return await self.client.post(visibility, headers=auth, json=data)
+
+        # Reading a proposal can never publish a private upload.
+        await self.client.post(self.path, headers=self.auth, data=GPX)
+        self.assertFalse((await (await read(self.auth)).json())["shared"])
+        self.assertEqual(404, (await self.client.get(path, headers=other)).status)
+        self.assertEqual(400, (await write(self.auth, shared="true")).status)
+        for _ in range(2):
+            self.assertTrue((await (await write(self.auth, shared=True)).json())["shared"])
+        self.assertEqual(GPX, await (await self.client.get(path, headers=other)).read())
+        self.assertEqual(404, (await read(other)).status)
+        self.assertEqual(404, (await write(other, shared=False)).status)
+        self.assertEqual(400, (await write(other, owner="personal", shared=False)).status)
+        theirs, = (await (await self.client.get(self.path, headers=other)).json())["tracks"]
+        self.assertFalse(theirs["owned_by_me"])
+        self.assertTrue(theirs["shared"])
+        self.assertFalse((await (await write(self.auth, shared=False)).json())["shared"])
+        self.assertEqual(404, (await self.client.get(path, headers=other)).status)
+        self.assertEqual(200, (await self.client.get(path, headers=self.auth)).status)
+
+    async def test_shared_upload_atomic_retry_conflict_and_archive(self):
+        path = "/v1/library/shared-tracks"
+        other = {"Authorization": "Bearer other-token"}
+        self.assertEqual(401, (await self.client.post(path, data=GPX)).status)
+        with patch.object(self.catalog, "put", side_effect=OSError("disconnected")):
+            self.assertEqual(503, (await self.client.post(path, headers=self.auth, data=GPX)).status)
+        self.assertEqual([], self.catalog.find(PRIMARY_OWNER, "", 0)["tracks"])
+        responses = await asyncio.gather(*(self.client.post(path, headers=self.auth, data=GPX) for _ in range(2)))
+        records = [await response.json() for response in responses]
+        self.assertEqual([False, True], sorted(r["already_present"] for r in records))
+        self.assertTrue(all(r["shared"] for r in records))
+        self.assertEqual(409, (await self.client.post(path, headers=other, data=GPX)).status)
+        self.assertFalse(self.catalog.find("other", "", 0)["tracks"][0]["owned_by_me"])
+        row, = self.catalog.admin_list("", "active", 0)["tracks"]
+        self.catalog.admin_edit(int(row["id"]), "archive")
+        self.assertEqual(409, (await self.client.post(path, headers=self.auth, data=GPX)).status)
+        self.assertEqual([], self.catalog.find("other", "", 0)["tracks"])

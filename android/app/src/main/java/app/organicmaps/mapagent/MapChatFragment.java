@@ -141,6 +141,7 @@ public final class MapChatFragment extends Fragment
     });
     for (int id : new int[] {R.id.chat_prompt_weather, R.id.chat_prompt_tracks, R.id.chat_prompt_outdoors})
       v.findViewById(id).setOnClickListener(b -> submit(((TextView) b).getText().toString()));
+    Button show = v.findViewById(R.id.chat_show);
     TextView status = v.findViewById(R.id.chat_status);
     model.status().observe(getViewLifecycleOwner(), id -> {
       int message = model.archiveOnly() ? R.string.agent_history_readonly : id;
@@ -153,21 +154,41 @@ public final class MapChatFragment extends Fragment
       v.findViewById(R.id.chat_attached_chip).setEnabled(!model.pending());
       v.findViewById(R.id.chat_more).setEnabled(!model.busy());
       v.findViewById(R.id.chat_open_history).setEnabled(!model.busy());
+      show.setEnabled(!Boolean.TRUE.equals(show.getTag()) || (!model.busy() && !model.pending()));
       updateSend();
     });
     updateContext(v);
-    Button show = v.findViewById(R.id.chat_show);
     model.receipt().observe(getViewLifecycleOwner(), text -> {
       show.setVisibility(text == null || text.isEmpty() || model.archiveOnly() ? View.GONE : View.VISIBLE);
-      boolean offline = false;
+      String type = "";
       if (text != null && !text.isEmpty())
-        try { offline = "offline_pack".equals(new JSONObject(text).optString("type")); }
+        try
+        {
+          type = new JSONObject(text).optString("type");
+        }
         catch (JSONException ignored) { /* Older receipt. */ }
-      show.setText(offline ? R.string.pack_open : R.string.search_show_on_map);
+      boolean sharing = "track_sharing".equals(type);
+      show.setTag(sharing);
+      show.setEnabled(!sharing || (!model.busy() && !model.pending()));
+      show.setText(sharing                         ? R.string.agent_review_sharing
+                   : "offline_pack".equals(type) ? R.string.pack_open
+                                                   : R.string.search_show_on_map);
       show.setOnClickListener(b -> {
         try
         {
           JSONObject r = new JSONObject(text);
+          if (sharing)
+          {
+            boolean publish = r.getBoolean("shared");
+            new AlertDialog.Builder(requireContext())
+                .setTitle(r.getString("name"))
+                .setMessage(publish ? R.string.agent_share_audience : R.string.agent_unshare_audience)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(publish ? R.string.share : R.string.agent_unshare,
+                                   (dialog, which) -> model.applySharing(text))
+                .show();
+            return;
+          }
           if ("offline_pack".equals(r.optString("type")))
           {
             openPack(false);

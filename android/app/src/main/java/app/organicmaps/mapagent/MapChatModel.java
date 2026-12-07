@@ -251,9 +251,14 @@ public final class MapChatModel extends AndroidViewModel
     String tools = "手机地图工具提示：推荐附近徒步路线时用 search_online_tracks。"
                  + "从所选点或地图中心出发用 nearby:selected，仅在用户要求从本人位置出发时用 nearby:gps。"
                  + "按实际里程、爬升和周末天气比较；车程、路况或海拔缺失时说明未知。"
-                 + "查所选轨迹的离线资料或用户要求缓存时用 search_tracks，query 为 offline:selected。按返回状态说明，用户可点准备按钮。"
-                 + "查登山口管控用 search_trail_notices。旧会话没有此工具时用 search_online_tracks，query 以 notice: 开头，关联所选轨迹则以 notice:track: 开头，后接地名和入口。缺少官方原文时说明尚未核实。 "
-                 + "按名字导入或查远程轨迹库时用 search_library_tracks，选定后用 import_library_track。只有明确要求上传才用 save_library_attachment；简单导入附件用 import_track。"
+                 + "查所选轨迹的离线资料或用户要求缓存时用 search_tracks，query 为 "
+                   + "offline:selected。按返回状态说明，用户可点准备按钮。"
+                 + "查登山口管控用 search_trail_notices。旧会话没有此工具时用 search_online_tracks，query 以 notice: "
+                   + "开头，关联所选轨迹则以 notice:track: 开头，后接地名和入口。缺少官方原文时说明尚未核实。 "
+                 + "按名字导入或查远程轨迹库时用 search_library_tracks，选定后用 "
+                   + "import_library_track。只有明确要求上传才用 save_library_attachment；简单导入附件用 import_track。"
+                 + "明确共享或撤回时用 prepare_track_sharing 提议，等待手机确认。旧会话可用 search_tracks 的 "
+                   + "share:selected 或 unshare:library:完整ID。仅咨询时不要发起操作。"
                  + "轨迹爬升和分段节奏用 get_map_context，指定日期的天气用 get_weather_forecast。";
     return tools.length() + 2 + question.length() <= 6000 ? tools + "\n\n" + question : question;
   }
@@ -300,6 +305,56 @@ public final class MapChatModel extends AndroidViewModel
     running = true;
     state.set("status", R.string.agent_contacting);
     worker.execute(() -> exchange(gateway, scope, file, session, rid, message));
+  }
+
+  void applySharing(String expected)
+  {
+    if (running || pending() || archiveOnly || !expected.equals(receipt().getValue()))
+      return;
+    MapGateway gateway = MapGateway.load(getApplication());
+    if (gateway == null || !identity.equals(gateway.identity()))
+    {
+      state.set("status", R.string.agent_setup_needed);
+      return;
+    }
+    String uri = state.get("attachment"), aid = state.get("attachmentId");
+    var file = uri == null || uri.isEmpty() ? null : new MapAgentTools.Attachment(aid, Uri.parse(uri));
+    running = true;
+    state.set("status", R.string.agent_using_tool);
+    try
+    {
+      JSONObject review = new JSONObject(expected);
+      boolean shared = review.getBoolean("shared");
+      TrackSharing.apply(getApplication(), gateway, scope, review, file, result -> {
+        if (closed)
+          return;
+        running = false;
+        if (result.optBoolean("ok") && Boolean.valueOf(shared).equals(result.opt("shared")))
+        {
+          state.set("receipt", "");
+          append(false, getApplication().getString(shared ? R.string.agent_track_shared : R.string.agent_track_unshared,
+                                                   result.optString("name", review.optString("name"))));
+          state.set("status", 0);
+        }
+        else
+        {
+          int status = switch (result.optString("error"))
+          {
+            case "reselect_saved_track", "attachment_required" -> R.string.agent_reselect;
+            case "own_track_or_sharing_endpoint_not_found" -> R.string.agent_share_missing;
+            case "archived_or_already_shared_copy" -> R.string.agent_share_conflict;
+            default -> R.string.agent_share_failed;
+          };
+          state.set("status", status);
+        }
+        persist();
+      });
+    }
+    catch (JSONException e)
+    {
+      running = false;
+      state.set("status", R.string.agent_share_failed);
+    }
   }
 
   private void exchange(MapGateway gateway, MapToolContext scope, MapAgentTools.Attachment file, String session,
@@ -378,6 +433,7 @@ public final class MapChatModel extends AndroidViewModel
             }
             if (!closed)
               state.set("status", R.string.agent_contacting);
+            r.remove("gateway_identity");
             result.complete(r);
           });
         });

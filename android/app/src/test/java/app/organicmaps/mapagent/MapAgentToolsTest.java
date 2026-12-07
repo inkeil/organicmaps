@@ -69,10 +69,11 @@ public class MapAgentToolsTest
     JSONArray definitions = MapAgentTools.definitions(context);
     for (int i = 0; i < definitions.length(); ++i)
       tools.add(definitions.getJSONObject(i).getJSONObject("function").getString("name"));
-    assertEquals(Set.of("get_map_context", "add_waypoint", "import_track", "search_tracks", "get_weather_forecast",
-                        "search_online_tracks", "import_online_track", "get_track_offline_status", "search_library_tracks",
-                        "save_library_attachment", "import_library_track"),
-                 tools);
+    assertEquals(
+        Set.of("get_map_context", "add_waypoint", "import_track", "search_tracks", "get_weather_forecast",
+               "search_online_tracks", "import_online_track", "get_track_offline_status", "search_library_tracks",
+               "save_library_attachment", "import_library_track", "prepare_track_sharing"),
+        tools);
   }
 
   @Test

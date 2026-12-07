@@ -47825,6 +47825,60 @@ en = Save the attached GPX to my remote library
 zh-Hans = 将 GPX 附件存入远程轨迹库
 zh-Hant = 將 GPX 附件存入遠端軌跡庫
 
+[agent_review_sharing]
+tags = android-app
+en = Review sharing
+zh-Hans = 确认共享设置
+zh-Hant = 確認共享設定
+
+[agent_share_audience]
+tags = android-app
+en = All accounts paired with this gateway will be able to find and download this GPX.
+zh-Hans = 共享后，所有已配对到此网关的账号都可以搜索并下载这条 GPX 轨迹。
+zh-Hant = 共享後，所有已配對到此閘道的帳號都可以搜尋並下載這條 GPX 軌跡。
+
+[agent_unshare_audience]
+tags = android-app
+en = Make your copy private again? People who already imported it keep their local copies.
+zh-Hans = 要将你的这份轨迹改为私有吗？已经导入的用户会保留手机上的副本。
+zh-Hant = 要將你的這份軌跡改為私有嗎？已經匯入的使用者會保留手機上的副本。
+
+[agent_unshare]
+tags = android-app
+en = Stop sharing
+zh-Hans = 取消共享
+zh-Hant = 取消共享
+
+[agent_track_shared]
+tags = android-app
+en = Shared “%s” with all paired accounts.
+zh-Hans = 已将「%s」共享给所有已配对账号。
+zh-Hant = 已將「%s」共享給所有已配對帳號。
+
+[agent_track_unshared]
+tags = android-app
+en = Your copy of “%s” is now private.
+zh-Hans = 你的「%s」已改为私有。
+zh-Hant = 你的「%s」已改為私有。
+
+[agent_share_missing]
+tags = android-app
+en = No matching track in your account, or the gateway needs updating. Find the original track in the remote library.
+zh-Hans = 在当前账号中找不到这份轨迹，或网关需要升级。可在远程库中按名称查找原轨迹。
+zh-Hant = 在目前帳號中找不到這份軌跡，或閘道需要升級。可在遠端庫中按名稱尋找原軌跡。
+
+[agent_share_conflict]
+tags = android-app
+en = This track is archived, or another copy of the same GPX is already shared.
+zh-Hans = 轨迹已归档，或相同的 GPX 已有共享副本。
+zh-Hant = 軌跡已歸檔，或相同的 GPX 已有共享副本。
+
+[agent_share_failed]
+tags = android-app
+en = Could not confirm the change. Check the connection and try again.
+zh-Hans = 未能确认变更结果，请检查网络后重试。
+zh-Hant = 未能確認變更結果，請檢查網路後重試。
+
 [agent_invalid_connection]
 tags = android-app
 en = Enter an HTTPS address and a valid gateway token.

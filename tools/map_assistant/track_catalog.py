@@ -98,7 +98,7 @@ class TrackCatalog:
             raise OSError("Track object failed checksum verification")
         return data
 
-    def save(self, owner, digest, data, meta, geometry, verify=False):
+    def save(self, owner, digest, data, meta, geometry, verify=False, share=False):
         with closing(self.connect()) as db, db, db.cursor() as cur:
             cur.execute(
                 """INSERT INTO library_tracks
@@ -113,13 +113,39 @@ class TrackCatalog:
                 # Only commit the catalogue row once the immutable, digest-addressed object exists.
                 self.put(self.key(digest), data)
             else:
-                cur.execute("SELECT title,archived FROM library_tracks WHERE owner=%s AND digest=%s", (owner, digest))
+                cur.execute("SELECT title,archived FROM library_tracks WHERE owner=%s AND digest=%s FOR UPDATE", (owner, digest))
                 title, archived = cur.fetchone()
                 if archived and not verify:
                     raise ArchivedTrack()
+            if share:
+                self._set_shared(cur, owner, digest, True)
             if verify:
                 self.read_object(self.key(digest), digest)
-        return {"ok": True, "library_id": digest, "name": title, "already_present": saved is None}
+        result = {"ok": True, "library_id": digest, "name": title, "already_present": saved is None}
+        if share:
+            result["shared"] = True
+        return result
+
+    @staticmethod
+    def _set_shared(cur, owner, digest, shared):
+        try:
+            cur.execute("UPDATE library_tracks SET shared=%s WHERE owner=%s AND digest=%s AND NOT archived",
+                        (shared, owner, digest))
+        except UniqueViolation:
+            raise AlreadyShared() from None
+
+    def owner_sharing(self, owner, digest, shared=None):
+        with closing(self.connect()) as db, db, db.cursor() as cur:
+            cur.execute("SELECT title,shared FROM library_tracks "
+                        "WHERE owner=%s AND digest=%s AND NOT archived FOR UPDATE", (owner, digest))
+            row = cur.fetchone()
+            if not row:
+                return None
+            title, current = row
+            if shared is not None and current != shared:
+                self._set_shared(cur, owner, digest, shared)
+                current = shared
+        return {"ok": True, "name": title, "library_id": digest, "shared": current}
 
     def find(self, owner, query, offset, near=None, max_ascent_m=None):
         where = [VISIBLE]
@@ -130,7 +156,7 @@ class TrackCatalog:
         if max_ascent_m is not None:
             where.append("t.ascent_m <= %s")
             args.append(max_ascent_m)
-        fields = "t.digest AS library_id,t.title AS name,t.length_m,t.ascent_m,t.start_lat,t.start_lon"
+        fields = "t.digest AS library_id,t.title AS name,t.length_m,t.ascent_m,t.start_lat,t.start_lon,t.shared,(t.owner=%s) AS owned_by_me"
         source = "library_tracks t"
         order = "t.seq DESC"
         if near:
@@ -142,7 +168,7 @@ class TrackCatalog:
             order = "distance_to_route_m,t.seq DESC"
         with closing(self.connect()) as db, db.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(f"SELECT {fields} FROM {source} WHERE {' AND '.join(where)} "
-                        f"ORDER BY {order} LIMIT %s OFFSET %s", (*args, PAGE_SIZE + 1, offset))
+                        f"ORDER BY {order} LIMIT %s OFFSET %s", (owner, *args, PAGE_SIZE + 1, offset))
             rows = cur.fetchall()
         result = {"ok": True, "source": "private_gpx_library", "tracks": rows[:PAGE_SIZE]}
         if len(rows) > PAGE_SIZE:
@@ -172,11 +198,11 @@ class TrackCatalog:
 
     def admin_edit(self, seq, action, name=None):
         with closing(self.connect()) as db, db, db.cursor() as cur:
-            cur.execute("SELECT title,search,archived FROM library_tracks WHERE seq=%s FOR UPDATE", (seq,))
+            cur.execute("SELECT title,search,archived,owner,digest FROM library_tracks WHERE seq=%s FOR UPDATE", (seq,))
             row = cur.fetchone()
             if not row:
                 return False
-            title, aliases, archived = row
+            title, aliases, archived, owner, digest = row
             if action == "rename":
                 # Keep aliases from the GPX and the original upload filename across renames.
                 aliases = aliases.removeprefix(title.casefold() + " ")
@@ -185,10 +211,7 @@ class TrackCatalog:
             elif action in ("share", "unshare"):
                 if archived:
                     raise ArchivedTrack()
-                try:
-                    cur.execute("UPDATE library_tracks SET shared=%s WHERE seq=%s", (action == "share", seq))
-                except UniqueViolation:
-                    raise AlreadyShared() from None
+                self._set_shared(cur, owner, digest, action == "share")
             elif action == "archive":
                 cur.execute("UPDATE library_tracks SET shared=false, archived=true WHERE seq=%s", (seq,))
             elif action == "restore":

@@ -111,7 +111,7 @@ public record MapGateway(String endpoint, String token)
     return gateway.postPath("/v1/weather/forecast", new JSONObject().put("points", points), 2 * 1024 * 1024);
   }
 
-  private JSONObject postPath(String path, JSONObject body, int maxLength) throws IOException, JSONException
+  JSONObject postPath(String path, JSONObject body, int maxLength) throws IOException, JSONException
   {
     HttpsURLConnection c = open(path, "POST");
     try

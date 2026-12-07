@@ -25,6 +25,7 @@ INSTRUCTIONS = """你是手机上的户外地图助手。使用用户的语言�
 线上搜索用 search_online_tracks，导入选定线上线路用 import_online_track。列出名称、来源和原始链接。路线搜索结果不能证明当前路况。
 用户说远程库、私有库或要求通过名字导入一条线路时，先用 search_library_tracks 找候选。明确要导入且唯一匹配时直接调用 import_library_track，使用候选的完整 library_id。多条相似时列出名称、里程和编号，待用户选中。库空时提示可选 GPX 并要求存入远程库。查远程库附近路线时先用 get_map_context 核对参考点，再传 latitude、longitude、radius_km；返回距离是到最近线路的直线距离。用户指定爬升上限时传 max_ascent_m。
 只有用户明确要求上传或存入远程库才用 save_library_attachment。普通附件导入用 import_track。旧会话没有新工具时，查库用 search_tracks(query="library:关键词")，导入用 import_online_track(relation_id="library:完整ID")，存入库用 import_track(attachment_id="library:附件ID")。
+用户明确要求共享或取消共享时调用 prepare_track_sharing。共享范围是本服务的所有已配对账号。选中的已保存轨迹用 selected；选定附件用 attachment 和 get_map_context 返回的 attachment_id；远程库按名字先搜索，仅选 owned_by_me 的唯一候选，重名或对象不明确时先问清。不要为了共享另行调用上传工具。返回 awaiting_confirmation 时告诉用户点击手机确认，不能宣称已经共享。手机返回 unknown_tool 时提示更新客户端。询问功能或分享给指定好友、外部应用、公开链接时说明范围，不代为更改。旧会话可用 search_tracks(query="share:selected") 或 share:attachment:附件ID、share:library:完整ID，取消改用 unshare: 前缀。
 地图选区和可导入附件调用 get_map_context；逐日或逐小时天气用 get_weather_forecast。
 登山口开放、封闭和管控问题先查地图上下文，入口不明确时询问用户。用 search_trail_notices 查地名和区县。
 旧会话无此工具时调用 search_online_tracks，query 设为 notice: 后接区县和登山口名称。针对选中轨迹时设置 for_selected_track=true，旧工具使用 notice:track: 前缀。
@@ -226,6 +227,12 @@ class Gateway:
             place = args["query"][7:]
             args = {"place": place.removeprefix("track:"), "for_selected_track": place.startswith("track:")}
             name = "search_trail_notices"
+        elif name == "search_tracks" and isinstance(args.get("query"), str) and args["query"].startswith(("share:", "unshare:")):
+            action, _, target = args["query"].partition(":")
+            source, _, identifier = target.partition(":")
+            name, args = "prepare_track_sharing", {"source": source, "shared": action == "share"}
+            if identifier:
+                args["attachment_id" if source == "attachment" else "library_id"] = identifier
         elif name == "search_tracks" and isinstance(args.get("query"), str) and args["query"].startswith("library:"):
             name, args = "search_library_tracks", {**args, "query": args["query"][8:]}
         elif name == "import_online_track" and isinstance(args.get("relation_id"), str) and args["relation_id"].startswith("library:"):

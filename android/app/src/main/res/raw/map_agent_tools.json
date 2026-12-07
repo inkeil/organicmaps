@@ -182,6 +182,24 @@
   {
     "type": "function",
     "function": {
+      "name": "prepare_track_sharing",
+      "description": "Propose sharing or withdrawing one track with all paired accounts. The phone must confirm before uploading or changing visibility. Use selected for the current saved map track, attachment with its exact attachment_id, or library with an owned search result's library_id. Clarify ambiguous choices. A proposal does not change any data.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source": { "type": "string", "enum": ["selected", "attachment", "library"] },
+          "shared": { "type": "boolean" },
+          "library_id": { "type": "string" },
+          "attachment_id": { "type": "string" }
+        },
+        "required": ["source", "shared"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "save_library_attachment",
       "description": "Save the GPX attached in this conversation to the private remote library only when the user explicitly requests upload or storage in the remote library. For an ordinary GPX import on the phone use import_track.",
       "parameters": {

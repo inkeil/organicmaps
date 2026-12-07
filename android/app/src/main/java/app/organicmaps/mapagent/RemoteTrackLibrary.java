@@ -12,7 +12,7 @@ import app.organicmaps.sdk.util.concurrency.ThreadPool;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import java.io.*;
 import java.net.HttpURLConnection;
-import java.security.DigestOutputStream;
+import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
@@ -77,7 +77,7 @@ final class RemoteTrackLibrary
     });
   }
 
-  private static String filename(Context app, Uri uri)
+  static String filename(Context app, Uri uri)
   {
     try (Cursor cursor =
              app.getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null))
@@ -112,6 +112,12 @@ final class RemoteTrackLibrary
   static JSONObject upload(Context app, MapGateway gateway, String name, InputStream input)
       throws IOException, JSONException
   {
+    return upload(app, gateway, name, input, false);
+  }
+
+  static JSONObject upload(Context app, MapGateway gateway, String name, InputStream input, boolean share)
+      throws IOException, JSONException
+  {
     // A content provider need not know its file length. Stage it before sending so an oversized or interrupted
     // attachment cannot be committed as a shorter GPX on the server.
     File staged = File.createTempFile("library-upload-", ".gpx", app.getCacheDir());
@@ -121,7 +127,8 @@ final class RemoteTrackLibrary
       {
         copy(input, out);
       }
-      HttpURLConnection c = gateway.open(PATH + "?filename=" + Uri.encode(name), "POST");
+      String path = share ? "/v1/library/shared-tracks" : PATH;
+      HttpURLConnection c = gateway.open(path + "?filename=" + Uri.encode(name), "POST");
       try
       {
         c.setDoOutput(true);
@@ -157,17 +164,11 @@ final class RemoteTrackLibrary
       File file = File.createTempFile("library-", ".gpx", app.getCacheDir());
       try
       {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (InputStream in = c.getInputStream();
-             OutputStream out = new DigestOutputStream(new FileOutputStream(file), digest))
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(file))
         {
-          copy(in, out);
+          if (!hash.equals(checksum(in, out)))
+            throw new IOException("gpx_checksum_mismatch");
         }
-        StringBuilder actual = new StringBuilder();
-        for (byte b : digest.digest())
-          actual.append(String.format(Locale.ROOT, "%02x", b & 255));
-        if (!hash.contentEquals(actual))
-          throw new IOException("gpx_checksum_mismatch");
         String header = c.getHeaderField("Content-Disposition");
         String prefix = "attachment; filename*=UTF-8''";
         String name = header != null && header.startsWith(prefix) ? Uri.decode(header.substring(prefix.length())) : "";
@@ -177,11 +178,6 @@ final class RemoteTrackLibrary
         if (name.isEmpty() || name.equals(".gpx") || !name.toLowerCase(Locale.ROOT).endsWith(".gpx"))
           name = "track-" + hash.substring(0, 8) + ".gpx";
         return new Download(file, name);
-      }
-      catch (NoSuchAlgorithmException e)
-      {
-        file.delete();
-        throw new AssertionError(e);
       }
       catch (IOException | RuntimeException e)
       {
@@ -195,7 +191,24 @@ final class RemoteTrackLibrary
     }
   }
 
-  private static void copy(InputStream in, OutputStream out) throws IOException
+  static String checksum(InputStream input, @Nullable OutputStream output) throws IOException
+  {
+    try
+    {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      copy(new DigestInputStream(input, digest), output);
+      StringBuilder hash = new StringBuilder(64);
+      for (byte b : digest.digest())
+        hash.append(String.format(Locale.ROOT, "%02x", b & 255));
+      return hash.toString();
+    }
+    catch (NoSuchAlgorithmException e)
+    {
+      throw new AssertionError(e);
+    }
+  }
+
+  private static void copy(InputStream in, @Nullable OutputStream out) throws IOException
   {
     byte[] buffer = new byte[32768];
     int size = 0;
@@ -204,7 +217,8 @@ final class RemoteTrackLibrary
       size += n;
       if (size > MAX_BYTES)
         throw new IOException("gpx_too_large");
-      out.write(buffer, 0, n);
+      if (out != null)
+        out.write(buffer, 0, n);
     }
   }
 

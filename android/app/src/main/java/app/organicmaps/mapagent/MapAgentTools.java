@@ -76,6 +76,10 @@ public final class MapAgentTools
     {
       switch (name)
       {
+      case "prepare_track_sharing":
+        TrackSharing.prepare(context, sessionGateway != null ? sessionGateway : MapGateway.load(context), scope, args,
+                             attachment, done);
+        return;
       case "import_library_track", "save_library_attachment":
         RemoteTrackLibrary.call(context, sessionGateway != null ? sessionGateway : MapGateway.load(context), name, args, attachment, done);
         return;

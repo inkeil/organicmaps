@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import android.app.Application;
 import android.os.Looper;
 import androidx.lifecycle.SavedStateHandle;
+import app.organicmaps.R;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
 import java.util.*;
@@ -37,6 +38,29 @@ public class MapChatLiveTest
     assertFalse(first.getBoolean("already_present"));
     assertTrue(RemoteTrackLibrary.upload(app, gateway, "copy.gpx", new java.io.ByteArrayInputStream(bytes))
                    .getBoolean("already_present"));
+    var scope = new MapToolContext("map_center", "", 34, 108, -1, 0, -1, "test");
+    var args = new JSONObject().put("source", "library").put("library_id", id).put("shared", true);
+    AtomicReference<JSONObject> reply = new AtomicReference<>();
+    TrackSharing.prepare(app, gateway, scope, args, null, reply::set);
+    JSONObject review = awaitSharing(reply);
+    assertEquals("awaiting_confirmation", review.getString("status"));
+    assertEquals(name, review.getString("name"));
+    var c = gateway.open("/v1/library/tracks/" + id + "/sharing", "GET");
+    try
+    {
+      assertFalse(MapGateway.readJson(c, 8000).getBoolean("shared"));
+    }
+    finally
+    {
+      c.disconnect();
+    }
+    reply.set(null);
+    TrackSharing.apply(app, gateway, scope, review, null, reply::set);
+    assertTrue(awaitSharing(reply).getBoolean("shared"));
+    assertFalse(TrackSharing.applyFile(app, gateway, name, new java.io.ByteArrayInputStream(bytes), false)
+                    .getBoolean("shared"));
+    assertTrue(
+        TrackSharing.applyFile(app, gateway, name, new java.io.ByteArrayInputStream(bytes), true).getBoolean("shared"));
     var downloaded = RemoteTrackLibrary.download(app, gateway, id);
     assertEquals(name + ".gpx", downloaded.name());
     try
@@ -47,6 +71,18 @@ public class MapChatLiveTest
     {
       downloaded.file().delete();
     }
+  }
+
+  private static JSONObject awaitSharing(AtomicReference<JSONObject> result) throws Exception
+  {
+    long end = android.os.SystemClock.elapsedRealtime() + 30000;
+    while (result.get() == null && android.os.SystemClock.elapsedRealtime() < end)
+    {
+      Thread.sleep(20);
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20));
+    }
+    assertNotNull(result.get());
+    return result.get();
   }
 
   @Test
@@ -139,6 +175,97 @@ public class MapChatLiveTest
     {
       return new long[0];
     }
+  }
+
+  @Implements(BookmarkManager.class)
+  public static class SavedTrackFixture
+  {
+    static String name;
+    static int exports;
+
+    @Implementation
+    protected static boolean nativeIsAsyncBookmarksLoadingInProgress()
+    {
+      return false;
+    }
+    @Implementation
+    protected static boolean nativeHasTrack(long id)
+    {
+      return id == 17;
+    }
+
+    @Implementation
+    protected app.organicmaps.sdk.bookmarks.data.Track nativeGetTrack(
+        long id, Class<app.organicmaps.sdk.bookmarks.data.Track> trackClass)
+    {
+      var track = org.mockito.Mockito.mock(app.organicmaps.sdk.bookmarks.data.Track.class);
+      org.mockito.Mockito.when(track.getName()).thenReturn(name);
+      return track;
+    }
+
+    @Implementation
+    protected static boolean nativeExportTrackGpx(long id, String path, BookmarkManager.TrackGpxCallback done)
+        throws java.io.IOException
+    {
+      exports++;
+      java.nio.file.Files.write(
+          new java.io.File(path).toPath(),
+          ("<gpx><trk><name>" + name
+           + "</name><trkseg><trkpt lat='34' lon='109'/><trkpt lat='34.01' lon='109'/></trkseg></trk></gpx>")
+              .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      done.onExported(true);
+      return true;
+    }
+  }
+
+  @Test
+  @Config(shadows = {TestFramework.class, SavedTrackFixture.class})
+  public void askToShareSelectedTrackAndWaitForDeviceConfirmation() throws Exception
+  {
+    Assume.assumeTrue("1".equals(System.getenv("MAP_TEST_SHARING_CHAT")));
+    Application app = RuntimeEnvironment.getApplication();
+    var gateway = MapGateway.from(System.getenv("MAP_TEST_ENDPOINT"), System.getenv("MAP_TEST_TOKEN"));
+    gateway.save(app);
+    String name = "Test ridge " + UUID.randomUUID();
+    SavedTrackFixture.name = name;
+    SavedTrackFixture.exports = 0;
+    String process =
+        MapToolContext.capture(org.mockito.Mockito.mock(app.organicmaps.sdk.bookmarks.data.MapObject.class)).process();
+    var scope = new MapToolContext("track", name, 34, 109, 17, 1100, 0, process);
+    var model = new MapChatModel(app, new SavedStateHandle());
+    try
+    {
+      model.bind(scope);
+      model.send(scope, "把这条轨迹共享出去");
+      waitForChat(model);
+      assertFalse("Missing sharing proposal: " + model.transcript().getValue(), model.receipt().getValue().isEmpty());
+      JSONObject review = new JSONObject(model.receipt().getValue());
+      assertEquals("selected", review.getString("source"));
+      assertEquals(name, review.getString("name"));
+      assertEquals(0, SavedTrackFixture.exports);
+      model.applySharing(review.toString());
+      waitForChat(model);
+      assertEquals(1, SavedTrackFixture.exports);
+      assertEquals("", model.receipt().getValue());
+      assertEquals(app.getString(R.string.agent_track_shared, name),
+                   model.transcript().getValue().get(model.transcript().getValue().size() - 1).text());
+    }
+    finally
+    {
+      model.onCleared();
+    }
+  }
+
+  private static void waitForChat(MapChatModel model) throws Exception
+  {
+    long end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(160);
+    while (model.busy() && System.nanoTime() < end)
+    {
+      Thread.sleep(30);
+      Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+    assertFalse(model.busy());
+    assertFalse(model.pending());
   }
 
   @Test

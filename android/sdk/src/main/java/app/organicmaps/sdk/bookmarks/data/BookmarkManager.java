@@ -636,6 +636,17 @@ public enum BookmarkManager {
   @MainThread
   public static native long[] nativeNearbyTrackStarts(double lat, double lon, double radiusMeters);
 
+  @Keep
+  public interface TrackGpxCallback {
+    @Keep
+    @MainThread
+    void onExported(boolean success);
+  }
+
+  // Snapshot one saved track on the GUI thread. Each caller supplies its own temporary GPX destination.
+  @MainThread
+  public static native boolean nativeExportTrackGpx(long trackId, @NonNull String path, @NonNull TrackGpxCallback done);
+
   @MainThread
   public static native @Nullable double[] nativeGetTrackAnchor(long trackId);
 

@@ -180,6 +180,8 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     final boolean isPedestrian = Router.getRender() == Router.Pedestrian;
     UiUtils.showIf(!isPedestrian, mSpeedView);
 
+    var routing = RoutingController.get();
+    mNavMenu.updateHiking(isPedestrian && routing.isNavigating() && routing.isFollowingTrack(), info != null);
     if (info == null)
       return;
 
@@ -216,6 +218,8 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
       // Seed the panel from the already-built route so it isn't empty until the first GPS fix arrives.
       update(RoutingController.get().getCachedRoutingInfo());
     }
+    if (!show)
+      mNavMenu.updateHiking(false, false);
     UiUtils.showIf(show, mFrame);
     mMapButtonsViewModel.setTopHeaderHeight(computeNavContentHeight());
   }

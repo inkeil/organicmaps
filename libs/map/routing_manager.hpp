@@ -64,6 +64,32 @@ struct RoutePointInfo
   m2::PointD m_position;
 };
 
+struct HikingProgress
+{
+  // Values used by Android HikingProgress.
+  enum class Target
+  {
+    Entry,
+    Stop,
+    Turnaround,
+    Finish,
+    Gap
+  };
+  enum class Direction
+  {
+    Forward,
+    Reverse,
+    Outbound,
+    Return
+  };
+  Target m_target;
+  Direction m_direction;
+  int m_stopNumber = 0;
+  std::string m_name;
+  HikingLeg m_next, m_finish;
+  ms::LatLon m_destination;
+};
+
 /// Captured track details remain valid after the source is edited or deleted.
 struct FollowedTrackInfo
 {
@@ -234,6 +260,7 @@ public:
   FollowTrackResult ReverseFollowedTrack();
   // Change this preview's profile (Vehicle, Bicycle or Pedestrian) without writing global defaults.
   FollowTrackResult SetFollowTrackProfile(routing::RouterType type);
+  std::optional<HikingProgress> GetHikingProgress();
   bool IsFollowingTrack() const { return m_followSession.has_value(); }
   // A requested Start waits for the approach build before native following can begin.
   bool IsStartingFollowedTrack() const { return m_followSession && m_followSession->m_startWhenReady; }
@@ -480,6 +507,7 @@ private:
     std::shared_ptr<routing::TrackFollowingData const> m_data;
     bool m_keepViewport = false;
     bool m_startWhenReady = false;
+    std::optional<HikingProfile> m_hikingProfile = std::nullopt;
   };
   std::optional<FollowSession> m_followSession;
   // Display-only marks in routing checkpoint order, starting at the track entry.

@@ -1,6 +1,7 @@
 package app.organicmaps.mapagent;
 
 import androidx.annotation.Nullable;
+import app.organicmaps.routing.HikingTime;
 import app.organicmaps.sdk.bookmarks.data.ElevationInfo;
 import java.util.Arrays;
 import java.util.TreeSet;
@@ -17,12 +18,6 @@ final class TrackClimbs
   private int size;
   private double longestLine;
   private static final int DESCENT_BREAK_M = 10;
-  private static final int FLAT_KMH = 4;
-  private static final int UP_MIN_PER_100_M = 10;
-  private static final int DOWN_MIN_PER_100_M = 5;
-  private static final int WALK_INTERVAL_MIN = 50;
-  private static final int REST_MIN = 10;
-
   private TrackClimbs(ElevationInfo profile)
   {
     var points = profile.getPoints();
@@ -150,16 +145,16 @@ final class TrackClimbs
     long pauses = 0;
     for (int i = 0; i < n; i++)
     {
-      double km = (boundaries[i + 1] - boundaries[i]) / 1000;
+      double meters = boundaries[i + 1] - boundaries[i];
       // Additional uphill and downhill minutes, on top of the time for horizontal distance.
-      double minutes = km * 60 / FLAT_KMH + up[i] / 100 * UP_MIN_PER_100_M + down[i] / 100 * DOWN_MIN_PER_100_M;
+      double minutes = HikingTime.movingMinutes(meters, up[i], down[i]);
       moving += minutes;
-      pauses = Math.max(0, (long) Math.ceil((moving - 1e-8) / WALK_INTERVAL_MIN) - 1);
+      pauses = HikingTime.breakCount(moving);
       var part = new JSONObject()
                      .put("start_m", boundaries[i])
                      .put("end_m", boundaries[i + 1])
                      .put("moving_min", Math.round(minutes))
-                     .put("arrival_min_from_start", Math.round(moving + pauses * REST_MIN));
+                     .put("arrival_min_from_start", Math.round(moving + pauses * HikingTime.REST_MIN));
       if (track != null)
         part.put("ascent_m", Math.round(up[i])).put("descent_m", Math.round(down[i])).put("track_gaps", gaps[i]);
       stages.put(part);
@@ -168,14 +163,14 @@ final class TrackClimbs
         .put("activity", "hiking")
         .put("elevation_available", track != null)
         .put("assumptions", new JSONObject()
-                                .put("flat_km_h", FLAT_KMH)
-                                .put("extra_min_per_100m_up", UP_MIN_PER_100_M)
-                                .put("extra_min_per_100m_down", DOWN_MIN_PER_100_M)
-                                .put("break_after_moving_min", WALK_INTERVAL_MIN)
-                                .put("break_min", REST_MIN))
+                                .put("flat_km_h", HikingTime.FLAT_KMH)
+                                .put("extra_min_per_100m_up", HikingTime.UP_MIN_PER_100_M)
+                                .put("extra_min_per_100m_down", HikingTime.DOWN_MIN_PER_100_M)
+                                .put("break_after_moving_min", HikingTime.WALK_INTERVAL_MIN)
+                                .put("break_min", HikingTime.REST_MIN))
         .put("moving_min", Math.round(moving))
-        .put("break_total_min", pauses * REST_MIN)
-        .put("elapsed_min", Math.round(moving + pauses * REST_MIN))
+        .put("break_total_min", pauses * HikingTime.REST_MIN)
+        .put("elapsed_min", Math.round(moving + pauses * HikingTime.REST_MIN))
         .put("stages", stages);
   }
 

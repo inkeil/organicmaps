@@ -2003,6 +2003,9 @@ UNIT_TEST(RoutingManager_TrackNavigationKeepsGeometryAcrossDepartureAndReturn)
   fixture.SetGpsPosition(MeterPoint(0, 0));
   manager.FollowRoute();
   TEST(manager.IsRoutingFollowing(), ());
+  auto progress = manager.GetHikingProgress();
+  TEST(progress && progress->m_direction == HikingProgress::Direction::Outbound, ());
+  TEST(progress->m_target == HikingProgress::Target::Turnaround, ());
   auto const * installed = manager.RoutingSession().GetRoute();
   double timestamp = 100;
   auto const feed = [&](double x, double y, double bearing, double elapsed)
@@ -2023,14 +2026,21 @@ UNIT_TEST(RoutingManager_TrackNavigationKeepsGeometryAcrossDepartureAndReturn)
     feed(x, 0, 90, 50);
   for (double x = 950; x >= 300; x -= 50)
     feed(x, 0, 270, 50);
+  progress = manager.GetHikingProgress();
+  TEST(progress && progress->m_direction == HikingProgress::Direction::Return, ());
+  TEST_ALMOST_EQUAL_ABS(progress->m_next.m_distance, 300.0, 2.0, ());
   TEST_ALMOST_EQUAL_ABS(installed->GetCurrentDistanceToEndMeters(), 300.0, 2.0, ());
   for (double y = 20; y <= 400; y += 20)
     feed(300, y, 0, 20);
   TEST_EQUAL(manager.RoutingSession().GetRoute(), installed, ());
+  TEST(!manager.GetHikingProgress(), ("Do not predict arrival from a frozen position"));
   TEST(manager.RoutingSession().IsNavigable(), ("Keep remaining metrics and Stop usable off track"));
   for (double y = 380; y >= 0; y -= 20)
     feed(300, y, 180, 20);
   TEST(manager.IsOnRoute(), ());
+  progress = manager.GetHikingProgress();
+  TEST(progress && progress->m_direction == HikingProgress::Direction::Return, ());
+  TEST_ALMOST_EQUAL_ABS(progress->m_next.m_distance, 300.0, 2.0, ());
   TEST_ALMOST_EQUAL_ABS(installed->GetCurrentDistanceToEndMeters(), 300.0, 2.0, ());
   TEST_ALMOST_EQUAL_ABS(manager.RoutingSession().GetCompletionPercent(), 85.0, 0.1,
                         ("A frozen route must not count departed prefixes twice"));
@@ -2385,6 +2395,12 @@ UNIT_TEST(RoutingManager_TrackPreviewMarkersFollowTheSelectedSection)
   manager.FollowRoute();
   TEST(fixture.m_guiLoop.m_loop->PumpUntil([&] { return manager.IsRoutingFollowing(); }, kAsyncBuildTimeout), ());
   TEST_EQUAL(visibleMarkers(), (Markers{{"1", 200}, {"2", 100}, {"route-point-finish", 0}}), ());
+  {
+    auto const p = manager.GetHikingProgress();
+    TEST(p && p->m_target == HikingProgress::Target::Stop, ());
+    TEST_EQUAL(p->m_name, "B", ());
+    TEST(p->m_direction == HikingProgress::Direction::Reverse, ());
+  }
   for (int x = 400; x >= 150; x -= 25)
   {
     location::GpsInfo fix;
@@ -2396,6 +2412,12 @@ UNIT_TEST(RoutingManager_TrackPreviewMarkersFollowTheSelectedSection)
     fix.m_bearing = 270;
     fix.m_speed = 1;
     manager.RoutingSession().OnLocationPositionChanged(fix);
+  }
+  {
+    auto const p = manager.GetHikingProgress();
+    TEST(p && p->m_target == HikingProgress::Target::Stop, ());
+    TEST_EQUAL(p->m_name, "A", ());
+    TEST(p->m_direction == HikingProgress::Direction::Reverse, ());
   }
   TEST_EQUAL(visibleMarkers(), (Markers{{"2", 100}, {"route-point-finish", 0}}), ());
   TEST_EQUAL(manager.ResetFollowedTrackToPlanning(), FollowTrackResult::Ok, ());
@@ -2421,10 +2443,15 @@ UNIT_TEST(RoutingManager_TrackEntryMarkStaysVisibleOnTheApproach)
   { return bookmarks.GetMark<RouteMarkPoint>(markId)->GetRoutePointType() == RouteMarkType::Start; });
   TEST(start != marks.end(), ());
   auto const startId = *start;
+  TEST(!manager.GetHikingProgress(), ("No walking card while previewing"));
   manager.FollowRoute();
   TEST(manager.IsRoutingFollowing(), ());
   TEST(bookmarks.GetMark<RouteMarkPoint>(startId)->IsVisible(), ("The approach still leads to the entry"));
 
+  auto progress = manager.GetHikingProgress();
+  TEST(progress && progress->m_target == HikingProgress::Target::Entry, ());
+  TEST_ALMOST_EQUAL_ABS(progress->m_next.m_distance, 150.0, 2.0, ());
+  TEST_EQUAL(progress->m_next.m_ascent, -1, ("Unsurveyed approach"));
   for (int x = -150; x <= 25; x += 25)
   {
     location::GpsInfo fix;
@@ -2439,6 +2466,10 @@ UNIT_TEST(RoutingManager_TrackEntryMarkStaysVisibleOnTheApproach)
     if (x < 0)
       TEST(bookmarks.GetMark<RouteMarkPoint>(startId)->IsVisible(), (x));
   }
+  progress = manager.GetHikingProgress();
+  TEST(progress && progress->m_target == HikingProgress::Target::Finish, ());
+  TEST_ALMOST_EQUAL_ABS(progress->m_next.m_distance, 975.0, 3.0, ());
+  TEST_EQUAL(progress->m_next.m_ascent, 0, ());
   TEST(!bookmarks.GetMark<RouteMarkPoint>(startId)->IsVisible(), ("Entry reached before the first checkpoint"));
 }
 

@@ -101,6 +101,8 @@ std::optional<routing::TrackFollowingData> PrepareWaypointRoute(kml::TrackData c
       continue;
     if (result.m_points.back() != line[i])
       result.m_points.push_back(line[i]);
+    for (auto it = first; it != stop; ++it)
+      result.m_stopNames.push_back(it->m_name);
     result.m_stopPointIndexes.insert(result.m_stopPointIndexes.end(), stop - first, result.m_points.size() - 1);
   }
   if (stop != stops.end())
@@ -331,6 +333,7 @@ routing::TrackFollowingData PrepareTrackRange(kml::TrackData const & source, Sou
       continue;
     appendThrough(position.m_line, position.m_fraction == 1.0 ? position.m_segment + 1 : position.m_segment);
     append(PointAtPosition(geometry, position));
+    result.m_stopNames.push_back(stop.m_name);
     result.m_stopPointIndexes.push_back(result.m_points.size() - 1);
   }
   appendThrough(end.m_line, end.m_segment);
@@ -387,8 +390,89 @@ std::optional<routing::TrackFollowingData> BuildTrackFollowingData(kml::TrackDat
 
   auto result = PrepareTrackRange(source, finish, entry);
   std::ranges::reverse(result.m_points);
+  std::ranges::reverse(result.m_stopNames);
   std::ranges::reverse(result.m_stopPointIndexes);
   for (auto & index : result.m_stopPointIndexes)
     index = result.m_points.size() - 1 - index;
   return result;
+}
+
+HikingProfile::HikingProfile(kml::TrackGeometry const & points)
+{
+  ASSERT(!points.empty(), ());
+  m_points.reserve(points.size());
+  // Older tracks can encode missing elevation as zero throughout the section (as in Track::HasAltitudes).
+  bool const hasElevation = std::ranges::any_of(points, [](auto const & p)
+  { return p.GetAltitude() != geometry::kDefaultAltitudeMeters && p.GetAltitude() != geometry::kInvalidAltitude; });
+  Sample sum{};
+  m_points.push_back(sum);
+  for (size_t i = 1; i < points.size(); ++i)
+  {
+    double const length = mercator::DistanceOnEarth(points[i - 1].GetPoint(), points[i].GetPoint());
+    int const from = points[i - 1].GetAltitude(), to = points[i].GetAltitude();
+    sum.m_distance += length;
+    if (!hasElevation || from == geometry::kInvalidAltitude || to == geometry::kInvalidAltitude)
+      sum.m_missing += length;
+    else if (length > 0)
+    {
+      sum.m_ascent += std::max(0, to - from);
+      sum.m_descent += std::max(0, from - to);
+    }
+    m_points.push_back(sum);
+  }
+
+  // Only label clearly retraced itineraries. A closed loop, or simply passing its halfway distance,
+  // is insufficient. Compare the two halves by along-track distance, independently of sample density.
+  constexpr double kToleranceM = 30;
+  if (Length() < 400 || mercator::DistanceOnEarth(points.front().GetPoint(), points.back().GetPoint()) > kToleranceM)
+    return;
+  auto pointAt = [&](double distance)
+  {
+    auto const it = std::ranges::lower_bound(m_points, distance, {}, &Sample::m_distance);
+    size_t const i = it - m_points.begin();
+    if (i == 0)
+      return points.front().GetPoint();
+    auto const & prev = m_points[i - 1];
+    return mercator::Interpolate(points[i - 1].GetPoint(), points[i].GetPoint(),
+                                 (distance - prev.m_distance) / (it->m_distance - prev.m_distance));
+  };
+  double const half = Length() / 2;
+  if (mercator::DistanceOnEarth(points.front().GetPoint(), pointAt(half)) < 4 * kToleranceM)
+    return;
+  // Bound the spacing even on long tracks; check only once for the lifetime of the captured route.
+  size_t const steps = static_cast<size_t>(std::ceil(half / 50));
+  if (steps > 2048)  // An unusually long itinerary remains unclassified.
+    return;
+  for (size_t i = 1; i < steps; ++i)
+  {
+    double const d = half * i / steps;
+    if (mercator::DistanceOnEarth(pointAt(d), pointAt(Length() - d)) > kToleranceM)
+      return;
+  }
+  m_turnaround = half;
+}
+
+HikingProfile::Sample HikingProfile::At(double distance) const
+{
+  if (distance <= 0)
+    return m_points.front();
+  if (distance >= Length())
+    return m_points.back();
+  auto const it = std::ranges::lower_bound(m_points, distance, {}, &Sample::m_distance);
+  auto const & prev = *std::prev(it);
+  double const f = (distance - prev.m_distance) / (it->m_distance - prev.m_distance);
+  return {distance, std::lerp(prev.m_ascent, it->m_ascent, f), std::lerp(prev.m_descent, it->m_descent, f),
+          std::lerp(prev.m_missing, it->m_missing, f)};
+}
+
+HikingLeg HikingProfile::Leg(double fromM, double toM) const
+{
+  auto const from = At(fromM), to = At(std::max(fromM, toM));
+  HikingLeg leg{to.m_distance - from.m_distance};
+  if (to.m_missing == from.m_missing)
+  {
+    leg.m_ascent = to.m_ascent - from.m_ascent;
+    leg.m_descent = to.m_descent - from.m_descent;
+  }
+  return leg;
 }

@@ -408,4 +408,37 @@ UNIT_TEST(TrackFollowData_ReverseWaypointRouteKeepsCollocatedStops)
   TEST_EQUAL(data->m_points[1].GetPoint(), MeterPoint(200, 0), ());
   TEST_EQUAL(data->m_points[2].GetPoint(), MeterPoint(100, 0), ());
 }
+
+UNIT_TEST(HikingProfile_UsesTravelOrderAndRecognisesOnlyRetracedSections)
+{
+  kml::TrackData track;
+  auto a = MeterPoint(0, 0), b = MeterPoint(500, 0), c = MeterPoint(1000, 0);
+  track.m_geometry.AddLine({{a, 100}, {b, 200}, {c, 300}, {b, 200}, {a, 100}});
+  track.m_stops = {{b, "Spring"}, {c, "Pass"}, {b, "Return spring"}};
+  auto data = BuildTrackFollowingData(track, {0, 0, 0});
+  TEST(data, ());
+  TEST_EQUAL(data->m_stopNames, (std::vector<std::string>{"Spring", "Pass", "Return spring"}), ());
+  auto reverse = BuildTrackFollowingData(track, {0, 3, 1}, true);
+  TEST(reverse, ());
+  TEST_EQUAL(reverse->m_stopNames.front(), "Return spring", ());
+  HikingProfile profile(data->m_points);
+  TEST(profile.Turnaround(), ());
+  auto const half = *profile.Turnaround();
+  TEST_ALMOST_EQUAL_ABS(profile.Leg(half / 2, half).m_ascent, 100.0, 0.01, ());
+  TEST_ALMOST_EQUAL_ABS(profile.Leg(half, profile.Length()).m_descent, 200.0, 0.01, ());
+  TEST_EQUAL(profile.Leg(half, profile.Length()).m_ascent, 0.0, ());
+  HikingProfile loop({{a, 50}, {b, 50}, {MeterPoint(500, 400), 60}, {a, 50}});
+  TEST(!loop.Turnaround(), ());
+}
+
+UNIT_TEST(HikingProfile_MissingHeightAndZeroLengthSamples)
+{
+  HikingProfile profile({{MeterPoint(0, 0), geometry::kInvalidAltitude},
+                         {MeterPoint(100, 0), 0},
+                         {MeterPoint(100, 0), 0},
+                         {MeterPoint(200, 0), 25}});
+  TEST_EQUAL(profile.Leg(0, profile.Length()).m_ascent, -1.0, ());
+  TEST_ALMOST_EQUAL_ABS(profile.Leg(profile.Length() * 0.75, profile.Length()).m_ascent, 12.5, 0.01, ());
+  TEST_EQUAL(profile.Leg(profile.Length(), profile.Length()).m_distance, 0.0, ());
+}
 }  // namespace track_follow_data_tests

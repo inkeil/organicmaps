@@ -14,6 +14,7 @@ import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
+import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.routing.RoutingInfo;
 import app.organicmaps.sdk.sound.TtsPlayer;
 import app.organicmaps.sdk.util.StringUtils;
@@ -35,6 +36,7 @@ public class NavMenu implements DefaultLifecycleObserver
 
   private final ImageView mTts;
   private final View mSpeedViewContainer;
+  private final HikingCard mHikingCard;
   private final TextView mSpeedValue;
   private final TextView mSpeedUnits;
   private final TextView mTimeHourValue;
@@ -69,6 +71,7 @@ public class NavMenu implements DefaultLifecycleObserver
     final View bottomFrame = mActivity.findViewById(R.id.nav_bottom_frame);
     mHeaderFrame = bottomFrame.findViewById(R.id.line_frame);
     mOnMenuSizeChangedListener = onMenuSizeChangedListener;
+    mHikingCard = new HikingCard(bottomFrame);
     mHeaderFrame.setOnClickListener(v -> toggleNavMenu());
     mHeaderFrame.addOnLayoutChangeListener((view, i, i1, i2, i3, i4, i5, i6, i7) -> setPeekHeight());
     mNavBottomSheetBehavior = BottomSheetBehavior.from(mActivity.findViewById(R.id.nav_bottom_sheet));
@@ -80,6 +83,7 @@ public class NavMenu implements DefaultLifecycleObserver
       @Override
       public void onStateChanged(@NonNull View bottomSheet, int newState)
       {
+        mHikingCard.setExpanded(newState == BottomSheetBehavior.STATE_EXPANDED);
         if (newState == BottomSheetBehavior.STATE_COLLAPSED || newState == BottomSheetBehavior.STATE_HIDDEN)
         {
           mBottomSheetBackground.setVisibility(View.GONE);
@@ -127,6 +131,7 @@ public class NavMenu implements DefaultLifecycleObserver
   @Override
   public void onDestroy(@NonNull LifecycleOwner owner)
   {
+    mHikingCard.hide();
     TtsPlayer.removeStateChangedListener(mTtsStateListener);
   }
 
@@ -185,6 +190,18 @@ public class NavMenu implements DefaultLifecycleObserver
   public int getBottomSheetState()
   {
     return mNavBottomSheetBehavior.getState();
+  }
+
+  public void updateHiking(boolean hiking, boolean hasRoutingInfo)
+  {
+    if (!hiking)
+    {
+      mHikingCard.hide();
+      return;
+    }
+    var progress = hasRoutingInfo ? Framework.nativeGetHikingProgress() : null;
+    mHikingCard.update(progress,
+                       progress == null ? null : MwmApplication.from(mActivity).getLocationHelper().getSavedLocation());
   }
 
   public void refreshTts()

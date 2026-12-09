@@ -40,3 +40,30 @@ std::optional<routing::TrackFollowingData> BuildTrackFollowingData(kml::TrackDat
                                                                    TrackSourcePosition const & entry,
                                                                    bool reverse = false,
                                                                    TrackSourcePosition * destination = nullptr);
+
+// Prefix sums over the connected section in travel order. Missing elevation anywhere in a leg
+// leaves its ascent/descent unknown. Distances are measured from the captured entry.
+struct HikingLeg
+{
+  double m_distance = 0;
+  double m_ascent = -1;
+  double m_descent = -1;
+};
+
+class HikingProfile
+{
+public:
+  explicit HikingProfile(kml::TrackGeometry const & points);
+  HikingLeg Leg(double fromM, double toM) const;
+  double Length() const { return m_points.back().m_distance; }
+  std::optional<double> Turnaround() const { return m_turnaround; }
+
+private:
+  struct Sample
+  {
+    double m_distance, m_ascent, m_descent, m_missing;
+  };
+  Sample At(double distance) const;
+  std::vector<Sample> m_points;
+  std::optional<double> m_turnaround;
+};

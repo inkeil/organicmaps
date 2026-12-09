@@ -298,6 +298,9 @@ public class Framework
   @Nullable
   public static native FollowedTrackInfo nativeGetFollowedTrackInfo();
 
+  @Nullable
+  public static native app.organicmaps.sdk.routing.HikingProgress nativeGetHikingProgress();
+
   /**
    * The router type to present and gate on: while following a track it is the follow profile
    * (never Transit/Ruler), otherwise the current router type. Encoded like Router.nativeGet().

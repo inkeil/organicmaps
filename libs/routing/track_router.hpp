@@ -17,6 +17,7 @@ struct TrackFollowingData
   kml::TrackGeometry m_points;
   // Non-decreasing indexes into m_points; duplicate indexes represent collocated stops.
   std::vector<size_t> m_stopPointIndexes;
+  std::vector<std::string> m_stopNames;  // Same traversal order as the captured stops.
 };
 
 // Builds the supplied remainder with a straight approach from the start to its first point.

@@ -1370,6 +1370,20 @@ JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetFollowedTrackInfo(
                         static_cast<jboolean>(info->m_canReverse), static_cast<jboolean>(info->m_endsAtGap));
 }
 
+JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetHikingProgress(JNIEnv * env, jclass)
+{
+  auto const progress = frm()->GetRoutingManager().GetHikingProgress();
+  if (!progress)
+    return nullptr;
+  static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/routing/HikingProgress");
+  static jmethodID const ctor = jni::GetConstructorID(env, clazz, "(IIILjava/lang/String;DDDDDDDD)V");
+  auto const & p = *progress;
+  jni::TScopedLocalRef const name(env, jni::ToJavaStringWithSupplementalCharsFix(env, p.m_name));
+  return env->NewObject(clazz, ctor, static_cast<jint>(p.m_target), static_cast<jint>(p.m_direction), p.m_stopNumber,
+                        name.get(), p.m_next.m_distance, p.m_next.m_ascent, p.m_next.m_descent, p.m_finish.m_distance,
+                        p.m_finish.m_ascent, p.m_finish.m_descent, p.m_destination.m_lat, p.m_destination.m_lon);
+}
+
 JNIEXPORT jint Java_app_organicmaps_sdk_Framework_nativeGetRenderRouterType(JNIEnv *, jclass)
 {
   return static_cast<jint>(frm()->GetRoutingManager().GetRenderRouterType());

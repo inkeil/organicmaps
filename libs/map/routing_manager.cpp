@@ -1163,6 +1163,68 @@ void RoutingManager::InstallFollowedTrack(FollowSession session, bool keepViewpo
   BuildFollowedTrackPreview(std::move(checkpoints), GetLatestGpsPosition());
 }
 
+std::optional<HikingProgress> RoutingManager::GetHikingProgress()
+{
+  if (!m_followSession || m_followSession->m_info.m_profile != RouterType::Pedestrian || !IsRoutingFollowing() ||
+      !IsOnRoute())
+    return std::nullopt;
+  auto const * route = m_routingSession.GetRoute();
+  if (!route || !route->IsValid() || !route->IsTrack())
+    return std::nullopt;
+
+  auto & session = *m_followSession;
+  if (!session.m_hikingProfile)
+    session.m_hikingProfile.emplace(session.m_data->m_points);
+  auto const & profile = *session.m_hikingProfile;
+  double const entry = *route->GetTrackStartDistanceMeters();
+  double const matched = route->GetCurrentDistanceFromBeginMeters();
+  double const onTrack = std::clamp(matched - entry, 0.0, profile.Length());
+  bool const approaching = !m_routingSession.HasReachedFollowedTrack();
+  double const approach = approaching ? std::max(0.0, entry - matched) : 0.0;
+  size_t const stop = route->GetCurrentSubrouteIdx();
+  auto const & names = session.m_data->m_stopNames;
+  HikingProgress info{};
+  info.m_destination = session.m_data->m_points.back().ToLatLon();
+  info.m_direction =
+      session.m_info.m_reversed ? HikingProgress::Direction::Reverse : HikingProgress::Direction::Forward;
+  auto const turn = profile.Turnaround();
+  if (turn)
+    info.m_direction = onTrack < *turn ? HikingProgress::Direction::Outbound : HikingProgress::Direction::Return;
+  info.m_finish = profile.Leg(onTrack, profile.Length());
+  auto targetM = profile.Length();
+  if (approaching)
+  {
+    info.m_target = HikingProgress::Target::Entry;
+    targetM = 0;
+  }
+  else
+  {
+    if (stop < names.size())
+    {
+      info.m_target = HikingProgress::Target::Stop;
+      info.m_name = names[stop];
+      info.m_stopNumber = static_cast<int>(stop + 1);
+      auto const end = route->GetSubrouteAttrs(stop).GetEndSegmentIdx();
+      targetM = route->GetRouteSegments()[end - 1].GetDistFromBeginningMeters() - entry;
+    }
+    else
+      info.m_target = session.m_info.m_endsAtGap ? HikingProgress::Target::Gap : HikingProgress::Target::Finish;
+    if (turn && onTrack < *turn && *turn < targetM - 10)
+    {
+      info.m_target = HikingProgress::Target::Turnaround;
+      targetM = *turn;
+    }
+  }
+  info.m_next = profile.Leg(onTrack, targetM);
+  if (approach > 0)
+  {
+    // The straight approach has no measured heights.
+    info.m_next = {approach};
+    info.m_finish = {approach + info.m_finish.m_distance};
+  }
+  return info;
+}
+
 void RoutingManager::HideTrackRouteMark(size_t checkpointIndex)
 {
   ASSERT_LESS(checkpointIndex, m_trackRouteMarks.size(), ());

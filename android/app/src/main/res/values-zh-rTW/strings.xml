@@ -1108,4 +1108,23 @@
     <string name="pack_failed">有 %d 個地圖區域下載失敗，點「準備離線資料」可重試。</string>
     <string name="pack_chat_started">正在為這條軌跡準備離線資料。面板會顯示已下載的地圖和已快取的預報點。</string>
     <string name="pack_relation">目前為公開路線，準備範圍依地圖中已載入的路段計算。</string>
+    <string name="hike_wait">正在等候軌跡定位…</string>
+    <string name="hike_entry">軌跡接入點</string>
+    <string name="hike_stop">途經點 %d</string>
+    <string name="hike_turnaround">折返點</string>
+    <string name="hike_next">下一處 · %s</string>
+    <string name="hike_forward">沿記錄方向</string>
+    <string name="hike_reverse">逆記錄方向</string>
+    <string name="hike_outbound">去程</string>
+    <string name="hike_return">回程</string>
+    <string name="hike_unknown_ascent">爬升未知</string>
+    <string name="hike_ascent">還需爬升 %s</string>
+    <string name="hike_stage">%1$s · %2$s · 預計 %3$s 到達</string>
+    <string name="hike_finish">距本段終點 %1$s · 預計 %2$s 到達</string>
+    <string name="hike_finish_distance_only">距本段終點 %1$s · 按距離估算 %2$s 到達</string>
+    <string name="hike_no_sunset">終點今日無可用日落時間</string>
+    <string name="hike_before_sunset">終點日落 %1$s · 預計提前 %2$s 到達</string>
+    <string name="hike_after_sunset">終點日落 %1$s · 預計日落後 %2$s 到達</string>
+    <string name="hike_summary_metrics">%1$s · 預計 %2$s</string>
+    <string name="hike_direction_speed">%1$s · %2$s %3$s</string>
 </resources>

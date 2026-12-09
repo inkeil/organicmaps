@@ -1112,19 +1112,18 @@
     <string name="hike_entry">轨迹接入点</string>
     <string name="hike_stop">途经点 %d</string>
     <string name="hike_turnaround">折返点</string>
-    <string name="hike_next">下一处 · %s</string>
+    <string name="hike_leg_next">%s · 下一处</string>
     <string name="hike_forward">沿记录方向</string>
     <string name="hike_reverse">逆记录方向</string>
     <string name="hike_outbound">去程</string>
     <string name="hike_return">回程</string>
-    <string name="hike_unknown_ascent">爬升未知</string>
-    <string name="hike_ascent">还需爬升 %s</string>
-    <string name="hike_stage">%1$s · %2$s · 预计 %3$s 到达</string>
-    <string name="hike_finish">距本段终点 %1$s · 预计 %2$s 到达</string>
-    <string name="hike_finish_distance_only">距本段终点 %1$s · 按距离估算 %2$s 到达</string>
+    <string name="hike_unknown_ascent">未知</string>
+    <string name="hike_next_ascent">下一段爬升</string>
+    <string name="hike_finish_distance_label">距本段终点</string>
+    <string name="hike_eta">预计 %s</string>
+    <string name="hike_eta_distance_only">按距离估算 %s 到达</string>
     <string name="hike_no_sunset">终点今日无可用日落时间</string>
-    <string name="hike_before_sunset">终点日落 %1$s · 预计提前 %2$s 到达</string>
+    <string name="hike_before_sunset">终点日落 %1$s · 预计提前 %2$s</string>
     <string name="hike_after_sunset">终点日落 %1$s · 预计日落后 %2$s 到达</string>
-    <string name="hike_summary_metrics">%1$s · 预计 %2$s</string>
-    <string name="hike_direction_speed">%1$s · %2$s %3$s</string>
+    <string name="hike_current_speed">当前速度 %1$s %2$s</string>
 </resources>

@@ -1113,19 +1113,18 @@
     <string name="hike_entry">Track entry</string>
     <string name="hike_stop">Stop %d</string>
     <string name="hike_turnaround">Turnaround</string>
-    <string name="hike_next">Next · %s</string>
+    <string name="hike_leg_next">%s · Next stop</string>
     <string name="hike_forward">Recorded direction</string>
     <string name="hike_reverse">Reverse direction</string>
     <string name="hike_outbound">Outbound</string>
     <string name="hike_return">Return leg</string>
-    <string name="hike_unknown_ascent">Ascent unknown</string>
-    <string name="hike_ascent">%s to climb</string>
-    <string name="hike_stage">%1$s · %2$s · Est. arrival %3$s</string>
-    <string name="hike_finish">Finish in %1$s · Est. arrival %2$s</string>
-    <string name="hike_finish_distance_only">Finish in %1$s · Est. %2$s by distance</string>
+    <string name="hike_unknown_ascent">Unknown</string>
+    <string name="hike_next_ascent">Ascent to next stop</string>
+    <string name="hike_finish_distance_label">Distance to finish</string>
+    <string name="hike_eta">ETA %s</string>
+    <string name="hike_eta_distance_only">ETA %s by distance</string>
     <string name="hike_no_sunset">No sunset time for today at the destination</string>
     <string name="hike_before_sunset">Sunset %1$s · Finish about %2$s before sunset</string>
     <string name="hike_after_sunset">Sunset %1$s · Finish about %2$s after sunset</string>
-    <string name="hike_summary_metrics">%1$s · ETA %2$s</string>
-    <string name="hike_direction_speed">%1$s · %2$s %3$s</string>
+    <string name="hike_current_speed">Speed %1$s %2$s</string>
 </resources>

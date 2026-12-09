@@ -62,23 +62,16 @@ struct LineLayer
   float m_depth = 0.0;
 };
 
-struct UserLineSpline
-{
-  m2::SharedSpline m_geometry;
-  // Signed rise/run at each vertex, empty for a stroke in the track color.
-  std::vector<float> m_grades;
-};
-
 struct UserLineRenderParams
 {
   // Skips points closer than Spline's minimum segment length to the previously kept point,
   // and lines left with fewer than two points.
-  void AddSpline(std::vector<geometry::PointWithAltitude> const & points);
+  void AddSpline(std::vector<m2::PointD> const & points);
 
   int m_minZoom = 1;
   DepthLayer m_depthLayer = DepthLayer::UserLineLayer;
   std::vector<LineLayer> m_layers;
-  std::vector<UserLineSpline> m_splines;
+  std::vector<m2::SharedSpline> m_splines;
   bool m_visible = true;
   bool m_hasDirection = true;
 };

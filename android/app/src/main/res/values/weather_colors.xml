@@ -5,4 +5,6 @@
   <color name="weather_card">#EDF5F8</color>
   <color name="weather_accent">#215D78</color>
   <color name="weather_rule">#D8E6EC</color>
+  <color name="hike_twilight">#8C460D</color>
+  <color name="hike_sunset_disc">#E99E43</color>
 </resources>

@@ -4,16 +4,19 @@ import android.content.Context;
 import android.location.Location;
 import android.os.SystemClock;
 import android.text.format.DateFormat;
-import android.text.format.DateUtils;
 import android.view.View;
 import android.widget.TextView;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import app.organicmaps.R;
 import app.organicmaps.routing.HikingTime;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.routing.HikingProgress;
 import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.util.Utils;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.concurrent.TimeUnit;
 
@@ -22,8 +25,8 @@ final class HikingCard
 {
   private static final long FIX_LIFETIME_MS = 90_000;
   private final Context context;
-  private final View standard, summary, details, chevron;
-  private final TextView next, distance, stage, finish, sunset;
+  private final View standard, summary, metrics, details, chevron;
+  private final TextView next, distance, nextArrival, stage, gain, speed, finish, finishArrival, sunset;
   private final Runnable expire = this::waitForFix;
 
   HikingCard(View sheet)
@@ -31,12 +34,17 @@ final class HikingCard
     context = sheet.getContext();
     standard = sheet.findViewById(R.id.nav_standard_numbers);
     summary = sheet.findViewById(R.id.hike_summary);
+    metrics = sheet.findViewById(R.id.hike_next_metrics);
     details = sheet.findViewById(R.id.hike_details);
     chevron = sheet.findViewById(R.id.hike_chevron);
     next = sheet.findViewById(R.id.hike_next);
     distance = sheet.findViewById(R.id.hike_distance);
+    nextArrival = sheet.findViewById(R.id.hike_next_eta);
     stage = sheet.findViewById(R.id.hike_stage);
+    gain = sheet.findViewById(R.id.hike_gain);
+    speed = sheet.findViewById(R.id.hike_speed);
     finish = sheet.findViewById(R.id.hike_finish);
+    finishArrival = sheet.findViewById(R.id.hike_finish_eta);
     sunset = sheet.findViewById(R.id.hike_sunset);
   }
 
@@ -56,7 +64,8 @@ final class HikingCard
   private void waitForFix()
   {
     next.setText(R.string.hike_wait);
-    distance.setText("");
+    metrics.setVisibility(View.GONE);
+    stage.setVisibility(View.GONE);
     details.setVisibility(View.GONE);
   }
 
@@ -86,11 +95,15 @@ final class HikingCard
       case FINISH -> context.getString(R.string.navigate_track_finish);
       case GAP -> context.getString(R.string.navigate_track_section_finish);
     };
-    next.setText(context.getString(R.string.hike_next, target));
+    next.setText(target);
+    metrics.setVisibility(View.VISIBLE);
+    stage.setVisibility(View.VISIBLE);
     details.setVisibility(View.VISIBLE);
     long now = System.currentTimeMillis() / 1000;
+    LocalDate today = Instant.ofEpochSecond(now).atZone(ZoneId.systemDefault()).toLocalDate();
     long nextEta = now + HikingTime.remainingSeconds(p.nextDistance, p.nextAscent, p.nextDescent);
-    distance.setText(context.getString(R.string.hike_summary_metrics, formatDistance(p.nextDistance), clock(nextEta)));
+    distance.setText(formatDistance(p.nextDistance));
+    nextArrival.setText(context.getString(R.string.hike_eta, clock(nextEta, today)));
     long endEta = now + HikingTime.remainingSeconds(p.finishDistance, p.finishAscent, p.finishDescent);
     int direction = switch (p.direction)
     {
@@ -99,37 +112,47 @@ final class HikingCard
       case OUTBOUND -> R.string.hike_outbound;
       case RETURN -> R.string.hike_return;
     };
-    String gain = p.nextAscent < 0
-                    ? context.getString(R.string.hike_unknown_ascent)
-                    : context.getString(R.string.hike_ascent, Framework.nativeFormatAltitude(p.nextAscent));
-    String directionLabel = context.getString(direction);
+    gain.setText(p.nextAscent < 0 ? context.getString(R.string.hike_unknown_ascent)
+                                  : Framework.nativeFormatAltitude(p.nextAscent));
+    stage.setText(context.getString(R.string.hike_leg_next, context.getString(direction)));
+    speed.setVisibility(fix.hasSpeed() ? View.VISIBLE : View.GONE);
     if (fix.hasSpeed())
     {
-      var speed = StringUtils.nativeFormatSpeedAndUnits(fix.getSpeed());
-      directionLabel = context.getString(R.string.hike_direction_speed, directionLabel, speed.first, speed.second);
+      var formatted = StringUtils.nativeFormatSpeedAndUnits(fix.getSpeed());
+      speed.setText(context.getString(R.string.hike_current_speed, formatted.first, formatted.second));
     }
-    stage.setText(context.getString(R.string.hike_stage, directionLabel, gain, clock(nextEta)));
-    finish.setText(context.getString(p.finishAscent < 0 ? R.string.hike_finish_distance_only : R.string.hike_finish,
-                                     formatDistance(p.finishDistance), clock(endEta)));
+    finish.setText(formatDistance(p.finishDistance));
+    finishArrival.setText(context.getString(p.finishAscent < 0 ? R.string.hike_eta_distance_only : R.string.hike_eta,
+                                            clock(endEta, today)));
     long set = Framework.nativeGetSunsetTime(now, p.destinationLat, p.destinationLon);
     if (set <= 0)
+    {
+      sunset.setTextColor(ContextCompat.getColor(context, R.color.weather_muted));
       sunset.setText(R.string.hike_no_sunset);
+    }
     else
     {
       long difference = set - endEta;
+      sunset.setTextColor(
+          ContextCompat.getColor(context, difference >= 0 ? R.color.weather_ink : R.color.hike_twilight));
       var span = Utils.formatDuration(context, (int) Math.min(Integer.MAX_VALUE, Math.abs(difference)),
                                       R.dimen.text_size_body_3);
       sunset.setText(context.getString(difference >= 0 ? R.string.hike_before_sunset : R.string.hike_after_sunset,
-                                       clock(set), span));
+                                       clock(set, today), span));
     }
   }
 
-  private String clock(long seconds)
+  private String clock(long seconds, LocalDate today)
   {
-    long millis = seconds * 1000;
-    Date date = new Date(millis);
+    Instant instant = Instant.ofEpochSecond(seconds);
+    LocalDate day = instant.atZone(ZoneId.systemDefault()).toLocalDate();
+    Date date = Date.from(instant);
     String time = DateFormat.getTimeFormat(context).format(date);
-    return DateUtils.isToday(millis) ? time : DateFormat.getDateFormat(context).format(date) + " " + time;
+    if (day.equals(today))
+      return time;
+    if (day.equals(today.plusDays(1)))
+      return context.getString(R.string.weather_day_tomorrow) + " " + time;
+    return DateFormat.getDateFormat(context).format(date) + " " + time;
   }
 
   private String formatDistance(double meters)

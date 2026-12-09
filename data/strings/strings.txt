@@ -47993,11 +47993,11 @@ en = Turnaround
 zh-Hans = 折返点
 zh-Hant = 折返點
 
-[hike_next]
+[hike_leg_next]
 tags = android-app
-en = Next · %s
-zh-Hans = 下一处 · %s
-zh-Hant = 下一處 · %s
+en = %s · Next stop
+zh-Hans = %s · 下一处
+zh-Hant = %s · 下一處
 
 [hike_forward]
 tags = android-app
@@ -48025,33 +48025,33 @@ zh-Hant = 回程
 
 [hike_unknown_ascent]
 tags = android-app
-en = Ascent unknown
-zh-Hans = 爬升未知
-zh-Hant = 爬升未知
+en = Unknown
+zh-Hans = 未知
+zh-Hant = 未知
 
-[hike_ascent]
+[hike_next_ascent]
 tags = android-app
-en = %s to climb
-zh-Hans = 还需爬升 %s
-zh-Hant = 還需爬升 %s
+en = Ascent to next stop
+zh-Hans = 下一段爬升
+zh-Hant = 下一段爬升
 
-[hike_stage]
+[hike_finish_distance_label]
 tags = android-app
-en = %1$s · %2$s · Est. arrival %3$s
-zh-Hans = %1$s · %2$s · 预计 %3$s 到达
-zh-Hant = %1$s · %2$s · 預計 %3$s 到達
+en = Distance to finish
+zh-Hans = 距本段终点
+zh-Hant = 距本段終點
 
-[hike_finish]
+[hike_eta]
 tags = android-app
-en = Finish in %1$s · Est. arrival %2$s
-zh-Hans = 距本段终点 %1$s · 预计 %2$s 到达
-zh-Hant = 距本段終點 %1$s · 預計 %2$s 到達
+en = ETA %s
+zh-Hans = 预计 %s
+zh-Hant = 預計 %s
 
-[hike_finish_distance_only]
+[hike_eta_distance_only]
 tags = android-app
-en = Finish in %1$s · Est. %2$s by distance
-zh-Hans = 距本段终点 %1$s · 按距离估算 %2$s 到达
-zh-Hant = 距本段終點 %1$s · 按距離估算 %2$s 到達
+en = ETA %s by distance
+zh-Hans = 按距离估算 %s 到达
+zh-Hant = 按距離估算 %s 到達
 
 [hike_no_sunset]
 tags = android-app
@@ -48062,8 +48062,8 @@ zh-Hant = 終點今日無可用日落時間
 [hike_before_sunset]
 tags = android-app
 en = Sunset %1$s · Finish about %2$s before sunset
-zh-Hans = 终点日落 %1$s · 预计提前 %2$s 到达
-zh-Hant = 終點日落 %1$s · 預計提前 %2$s 到達
+zh-Hans = 终点日落 %1$s · 预计提前 %2$s
+zh-Hant = 終點日落 %1$s · 預計提前 %2$s
 
 [hike_after_sunset]
 tags = android-app
@@ -48071,14 +48071,8 @@ en = Sunset %1$s · Finish about %2$s after sunset
 zh-Hans = 终点日落 %1$s · 预计日落后 %2$s 到达
 zh-Hant = 終點日落 %1$s · 預計日落後 %2$s 到達
 
-[hike_summary_metrics]
+[hike_current_speed]
 tags = android-app
-en = %1$s · ETA %2$s
-zh-Hans = %1$s · 预计 %2$s
-zh-Hant = %1$s · 預計 %2$s
-
-[hike_direction_speed]
-tags = android-app
-en = %1$s · %2$s %3$s
-zh-Hans = %1$s · %2$s %3$s
-zh-Hant = %1$s · %2$s %3$s
+en = Speed %1$s %2$s
+zh-Hans = 当前速度 %1$s %2$s
+zh-Hant = 目前速度 %1$s %2$s

@@ -1127,4 +1127,20 @@
     <string name="hike_before_sunset">Sunset %1$s · Finish about %2$s before sunset</string>
     <string name="hike_after_sunset">Sunset %1$s · Finish about %2$s after sunset</string>
     <string name="hike_current_speed">Speed %1$s %2$s</string>
+    <string name="batch_prompt_upload">Found %d saved tracks. Review the upload to your library.</string>
+    <string name="batch_prompt_share">Found %d saved tracks. Review sharing with all paired accounts.</string>
+    <string name="batch_empty">No saved tracks were found in your bookmark collections.</string>
+    <string name="batch_reload">The track list changed or is still loading. Send the batch request again after it loads.</string>
+    <string name="batch_progress">Uploading track %1$d of %2$d…</string>
+    <string name="batch_review">Review batch</string>
+    <string name="batch_retry">Retry failed tracks</string>
+    <string name="batch_share_title">Share %d saved tracks?</string>
+    <string name="batch_upload_title">Upload %d saved tracks?</string>
+    <string name="batch_share_audience">All accounts paired with this gateway will be able to find and download these tracks.</string>
+    <string name="batch_private_audience">New tracks are private to your account. Existing tracks keep their visibility.</string>
+    <string name="batch_upload">Upload</string>
+    <string name="batch_shared">Shared %1$d of %2$d tracks. Previously in your library: %3$d.</string>
+    <string name="batch_saved">Saved %1$d of %2$d tracks to your library. Previously in your library: %3$d.</string>
+    <string name="batch_failures">%1$d unfinished. Failed tracks include %2$s. Retry to continue.</string>
+    <string name="batch_endpoint_missing">The gateway does not have this library upload endpoint. Check the track library service before retrying.</string>
 </resources>

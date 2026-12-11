@@ -1126,4 +1126,20 @@
     <string name="hike_before_sunset">终点日落 %1$s · 预计提前 %2$s</string>
     <string name="hike_after_sunset">终点日落 %1$s · 预计日落后 %2$s 到达</string>
     <string name="hike_current_speed">当前速度 %1$s %2$s</string>
+    <string name="batch_prompt_upload">找到 %d 条本地轨迹。请确认上传到你的轨迹库。</string>
+    <string name="batch_prompt_share">找到 %d 条本地轨迹。请确认是否向所有已配对账号共享。</string>
+    <string name="batch_empty">收藏夹中没有已保存的轨迹。</string>
+    <string name="batch_reload">轨迹列表已刷新或正在加载。加载完成后，请重新发送批量指令。</string>
+    <string name="batch_progress">正在上传第 %1$d 条，共 %2$d 条…</string>
+    <string name="batch_review">确认批量操作</string>
+    <string name="batch_retry">重试失败的轨迹</string>
+    <string name="batch_share_title">共享这 %d 条轨迹？</string>
+    <string name="batch_upload_title">上传这 %d 条轨迹？</string>
+    <string name="batch_share_audience">所有已配对到此网关的账号都可以搜索和下载这些轨迹。</string>
+    <string name="batch_private_audience">新上传的轨迹仅自己可见。库中已有的轨迹保留原共享设置。</string>
+    <string name="batch_upload">上传</string>
+    <string name="batch_shared">已共享 %1$d/%2$d 条，其中 %3$d 条之前已入库。</string>
+    <string name="batch_saved">已入库 %1$d/%2$d 条，其中 %3$d 条之前已入库。</string>
+    <string name="batch_failures">还有 %1$d 条未完成。失败轨迹包括：%2$s。可以单独重试未完成的轨迹。</string>
+    <string name="batch_endpoint_missing">网关缺少对应的轨迹库上传接口。请检查轨迹库服务后重试。</string>
 </resources>

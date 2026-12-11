@@ -1126,4 +1126,20 @@
     <string name="hike_before_sunset">終點日落 %1$s · 預計提前 %2$s</string>
     <string name="hike_after_sunset">終點日落 %1$s · 預計日落後 %2$s 到達</string>
     <string name="hike_current_speed">目前速度 %1$s %2$s</string>
+    <string name="batch_prompt_upload">找到 %d 條本機軌跡。請確認上傳到你的軌跡庫。</string>
+    <string name="batch_prompt_share">找到 %d 條本機軌跡。請確認是否向所有已配對帳號共享。</string>
+    <string name="batch_empty">收藏夾中沒有已儲存的軌跡。</string>
+    <string name="batch_reload">軌跡清單已重新整理或正在載入。載入完成後，請重新傳送批次指令。</string>
+    <string name="batch_progress">正在上傳第 %1$d 條，共 %2$d 條…</string>
+    <string name="batch_review">確認批次操作</string>
+    <string name="batch_retry">重試失敗的軌跡</string>
+    <string name="batch_share_title">共享這 %d 條軌跡？</string>
+    <string name="batch_upload_title">上傳這 %d 條軌跡？</string>
+    <string name="batch_share_audience">所有已配對到此閘道的帳號都可以搜尋和下載這些軌跡。</string>
+    <string name="batch_private_audience">新上傳的軌跡僅自己可見。庫中已有的軌跡保留原共享設定。</string>
+    <string name="batch_upload">上傳</string>
+    <string name="batch_shared">已共享 %1$d/%2$d 條，其中 %3$d 條先前已入庫。</string>
+    <string name="batch_saved">已入庫 %1$d/%2$d 條，其中 %3$d 條先前已入庫。</string>
+    <string name="batch_failures">還有 %1$d 條未完成。失敗軌跡包括：%2$s。可以單獨重試未完成的軌跡。</string>
+    <string name="batch_endpoint_missing">閘道缺少對應的軌跡庫上傳介面。請檢查軌跡庫服務後重試。</string>
 </resources>

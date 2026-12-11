@@ -72,7 +72,7 @@ public class MapAgentToolsTest
     assertEquals(
         Set.of("get_map_context", "add_waypoint", "import_track", "search_tracks", "get_weather_forecast",
                "search_online_tracks", "import_online_track", "get_track_offline_status", "search_library_tracks",
-               "save_library_attachment", "import_library_track", "prepare_track_sharing"),
+               "save_library_attachment", "import_library_track", "prepare_track_sharing", "prepare_local_track_batch"),
         tools);
   }
 

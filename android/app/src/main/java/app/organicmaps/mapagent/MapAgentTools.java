@@ -76,6 +76,13 @@ public final class MapAgentTools
     {
       switch (name)
       {
+      case "prepare_local_track_batch":
+        done.accept(args.length() == 1
+                        ? LocalTrackBatch.prepare(BookmarkManager.INSTANCE,
+                                                  sessionGateway != null ? sessionGateway : MapGateway.load(context),
+                                                  args.optString("mode"))
+                        : error("invalid_library_arguments"));
+        return;
       case "prepare_track_sharing":
         TrackSharing.prepare(context, sessionGateway != null ? sessionGateway : MapGateway.load(context), scope, args,
                              attachment, done);
@@ -120,7 +127,11 @@ public final class MapAgentTools
           inspectOffline(context, scope, done);
         return;
       case "search_tracks":
-        if (args.length() == 1 && "offline:selected".equals(args.opt("query")))
+        if (args.length() == 1 && ("batch:upload".equals(args.opt("query")) || "batch:share".equals(args.opt("query"))))
+          done.accept(LocalTrackBatch.prepare(BookmarkManager.INSTANCE,
+                                              sessionGateway != null ? sessionGateway : MapGateway.load(context),
+                                              args.getString("query").substring(6)));
+        else if (args.length() == 1 && "offline:selected".equals(args.opt("query")))
           inspectOffline(context, scope, done);
         else
           TrackQueries.search(args, done);

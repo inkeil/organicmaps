@@ -182,6 +182,19 @@
   {
     "type": "function",
     "function": {
+      "name": "prepare_local_track_batch",
+      "description": "Prepare one phone confirmation for all tracks already saved in the phone's bookmark collections. Use upload for a private library upload, or share only for explicit sharing with all paired accounts. No attachment or selected track is needed. Never claim completion until the phone has uploaded them.",
+      "parameters": {
+        "type": "object",
+        "properties": { "mode": { "type": "string", "enum": ["upload", "share"] } },
+        "required": ["mode"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "prepare_track_sharing",
       "description": "Propose sharing or withdrawing one track with all paired accounts. The phone must confirm before uploading or changing visibility. Use selected for the current saved map track, attachment with its exact attachment_id, or library with an owned search result's library_id. Clarify ambiguous choices. A proposal does not change any data.",
       "parameters": {

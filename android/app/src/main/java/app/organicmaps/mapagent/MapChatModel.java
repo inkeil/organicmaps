@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.util.AtomicFile;
 import androidx.lifecycle.*;
 import app.organicmaps.R;
+import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ public final class MapChatModel extends AndroidViewModel
   private MapToolContext initialScope;
   private MapToolContext scope;
   private boolean archiveOnly;
+  private JSONArray batchTracks;
   private boolean hasOriginalLocation = true;
   private long updated;
 
@@ -139,6 +141,7 @@ public final class MapChatModel extends AndroidViewModel
     for (String key : TURN_KEYS)
       if (data.has(key))
         state.set(key, data.optString(key));
+    batchTracks = data.optJSONArray(LocalTrackBatch.IDS);
     updated = data.optLong("updated", sessionFile.getBaseFile().lastModified());
     messages.setValue(rows);
     preview.setValue(pending() ? data.optString("partial") : "");
@@ -157,6 +160,8 @@ public final class MapChatModel extends AndroidViewModel
                             .put("scope", scope.snapshot())
                             .put("messages", ChatArchive.encode(messages.getValue()))
                             .put("updated", updated);
+      if (batchTracks != null)
+        data.put(LocalTrackBatch.IDS, batchTracks);
       if (pending())
         data.put("partial", preview.getValue());
       for (String k : TURN_KEYS)
@@ -228,6 +233,7 @@ public final class MapChatModel extends AndroidViewModel
     for (String key : TURN_KEYS)
       state.set(key, null);
     state.remove("archiveId");
+    batchTracks = null;
     messages.setValue(List.of());
     preview.setValue("");
     state.set("attachment", "");
@@ -252,13 +258,16 @@ public final class MapChatModel extends AndroidViewModel
                  + "从所选点或地图中心出发用 nearby:selected，仅在用户要求从本人位置出发时用 nearby:gps。"
                  + "按实际里程、爬升和周末天气比较；车程、路况或海拔缺失时说明未知。"
                  + "查所选轨迹的离线资料或用户要求缓存时用 search_tracks，query 为 "
-                   + "offline:selected。按返回状态说明，用户可点准备按钮。"
+                 + "offline:selected。按返回状态说明，用户可点准备按钮。"
                  + "查登山口管控用 search_trail_notices。旧会话没有此工具时用 search_online_tracks，query 以 notice: "
-                   + "开头，关联所选轨迹则以 notice:track: 开头，后接地名和入口。缺少官方原文时说明尚未核实。 "
+                 + "开头，关联所选轨迹则以 notice:track: 开头，后接地名和入口。缺少官方原文时说明尚未核实。 "
                  + "按名字导入或查远程轨迹库时用 search_library_tracks，选定后用 "
-                   + "import_library_track。只有明确要求上传才用 save_library_attachment；简单导入附件用 import_track。"
+                 + "import_library_track。只有明确要求上传才用 save_library_attachment；简单导入附件用 import_track。"
+                 + "用户明确要求将手机里全部已保存轨迹上传或共享时，调用 search_tracks，query 分别用 batch:upload 或 "
+                 + "batch:share。"
+                 + "上传或备份默认仅存入自己的库；共享才对配对账号可见。不要逐条搜索或要求选择附件。等手机确认。"
                  + "明确共享或撤回时用 prepare_track_sharing 提议，等待手机确认。旧会话可用 search_tracks 的 "
-                   + "share:selected 或 unshare:library:完整ID。仅咨询时不要发起操作。"
+                 + "share:selected 或 unshare:library:完整ID。仅咨询时不要发起操作。"
                  + "轨迹爬升和分段节奏用 get_map_context，指定日期的天气用 get_weather_forecast。";
     return tools.length() + 2 + question.length() <= 6000 ? tools + "\n\n" + question : question;
   }
@@ -268,27 +277,58 @@ public final class MapChatModel extends AndroidViewModel
     if (pending() || running || archiveOnly)
       return;
     append(true, question);
+    batchTracks = null;
     append(false, getApplication().getString(reply));
     state.set("receipt", "");
     state.set("draft", "");
     persist();
   }
 
-  void send(MapToolContext scope, String question)
+  boolean send(MapToolContext scope, String question)
   {
     if (running || archiveOnly)
-      return;
+      return false;
     MapGateway gateway = MapGateway.load(getApplication());
     if (gateway == null)
     {
       state.set("status", R.string.agent_setup_needed);
-      return;
+      return false;
     }
     if (!pending())
     {
       question = question.trim();
       if (question.isEmpty() || question.length() > 6000)
-        return;
+        return false;
+      String mode = LocalTrackBatch.command(question);
+      batchTracks = null;
+      if (mode != null)
+      {
+        append(true, question);
+        state.set("draft", "");
+        state.set("receipt", "");
+        state.set("status", 0);
+        try
+        {
+          JSONObject proposal = LocalTrackBatch.prepare(BookmarkManager.INSTANCE, gateway, mode);
+          if (proposal.optBoolean("ok"))
+          {
+            storeReceipt(proposal);
+            append(false, getApplication().getString(
+                              "share".equals(mode) ? R.string.batch_prompt_share : R.string.batch_prompt_upload,
+                              proposal.getInt("count")));
+          }
+          else
+            append(false, getApplication().getString("no_saved_tracks".equals(proposal.optString("error"))
+                                                         ? R.string.batch_empty
+                                                         : R.string.batch_reload));
+        }
+        catch (JSONException e)
+        {
+          state.set("status", R.string.agent_share_failed);
+        }
+        persist();
+        return true;
+      }
       if (state.get("session") == null)
         state.set("session", UUID.randomUUID().toString());
       state.set("rid", UUID.randomUUID().toString());
@@ -305,6 +345,76 @@ public final class MapChatModel extends AndroidViewModel
     running = true;
     state.set("status", R.string.agent_contacting);
     worker.execute(() -> exchange(gateway, scope, file, session, rid, message));
+    return true;
+  }
+
+  private void storeReceipt(JSONObject proposal)
+  {
+    batchTracks = LocalTrackBatch.takeIds(proposal);
+    state.set("receipt", proposal.toString());
+  }
+
+  void applyBatch(String expected)
+  {
+    if (running || pending() || archiveOnly || !expected.equals(receipt().getValue()))
+      return;
+    try
+    {
+      JSONObject review = new JSONObject(expected);
+      MapGateway gateway = MapGateway.load(getApplication());
+      if (gateway == null || !identity.equals(gateway.identity())
+          || !identity.equals(review.optString("gateway_identity")))
+      {
+        state.set("status", R.string.agent_setup_needed);
+        return;
+      }
+      if (batchTracks == null || !LocalTrackBatch.TYPE.equals(review.optString("type")))
+      {
+        state.set("status", R.string.batch_reload);
+        return;
+      }
+      int count = batchTracks.length();
+      running = true;
+      state.set("status", R.string.agent_using_tool);
+      LocalTrackBatch.apply(
+          getApplication(), gateway, review, batchTracks,
+          ()
+              -> !closed,
+          i -> preview.setValue(getApplication().getString(R.string.batch_progress, i, count)), result -> {
+            running = false;
+            preview.setValue("");
+            batchTracks = null;
+            state.set("receipt", "");
+            int failures = result.failed().length();
+            String summary =
+                getApplication().getString(review.optBoolean("shared") ? R.string.batch_shared : R.string.batch_saved,
+                                           result.succeeded(), count, result.alreadyPresent());
+            if (result.status() != 0)
+              summary += "\n" + getApplication().getString(result.status());
+            if (result.status() != R.string.batch_reload && failures > 0)
+            {
+              summary += "\n" + getApplication().getString(R.string.batch_failures, failures, result.failedNames());
+              try
+              {
+                review.put("count", failures).put("retry", true);
+                batchTracks = result.failed();
+                state.set("receipt", review.toString());
+              }
+              catch (JSONException e)
+              {
+                throw new AssertionError(e);
+              }
+            }
+            append(false, summary);
+            state.set("status", 0);
+            persist();
+          });
+    }
+    catch (JSONException e)
+    {
+      running = false;
+      state.set("status", R.string.agent_share_failed);
+    }
   }
 
   void applySharing(String expected)
@@ -428,12 +538,14 @@ public final class MapChatModel extends AndroidViewModel
           MapAgentTools.call(getApplication(), scope, id, name, arguments, file, gateway, r -> {
             if (!closed && r.optBoolean("ok") && r.has("reference"))
             {
-              state.set("receipt", r.toString());
+              storeReceipt(r);
               persist();
             }
             if (!closed)
               state.set("status", R.string.agent_contacting);
+            r.remove(LocalTrackBatch.IDS);
             r.remove("gateway_identity");
+            r.remove("process");
             result.complete(r);
           });
         });

@@ -39,10 +39,15 @@ final class TrackSharing
       {
         String reason = switch (String.valueOf(e.getMessage()))
         {
+          case "HTTP 401", "HTTP 403" -> "unauthorized";
           case "HTTP 404" -> "own_track_or_sharing_endpoint_not_found";
           case "HTTP 409" -> "archived_or_already_shared_copy";
           case "HTTP 413", "gpx_too_large" -> "gpx_too_large";
-          default -> "sharing_failed";
+          default ->
+            e instanceof java.net.ConnectException || e instanceof java.net.UnknownHostException
+                    || e instanceof java.net.SocketTimeoutException || e instanceof javax.net.ssl.SSLException
+                ? "connection_unavailable"
+                : "sharing_failed";
         };
         result = MapAgentTools.error(reason);
       }
@@ -170,36 +175,49 @@ final class TrackSharing
         done.accept(MapAgentTools.error("reselect_saved_track"));
         return;
       }
-      File snapshot;
-      try
-      {
-        snapshot = File.createTempFile("share-track-", ".gpx", ctx.getCacheDir());
-      }
-      catch (IOException e)
-      {
-        done.accept(MapAgentTools.error("sharing_failed"));
-        return;
-      }
-      String name = track.getName() + ".gpx";
-      BookmarkManager.TrackGpxCallback onExported = success -> work(() -> {
-        try (InputStream in = new FileInputStream(snapshot))
-        {
-          if (!success)
-            throw new IOException("export_failed");
-          return applyFile(ctx, gateway, name, in, shared);
-        }
-        finally
-        {
-          snapshot.delete();
-        }
-      }, done);
-      if (!BookmarkManager.nativeExportTrackGpx(scope.trackId(), snapshot.getAbsolutePath(), onExported))
-      {
-        snapshot.delete();
-        done.accept(MapAgentTools.error("reselect_saved_track"));
-      }
+      export(ctx, gateway, scope.trackId(), track.getName(), shared ? Action.SHARE : Action.UNSHARE, done);
     }
     default -> done.accept(MapAgentTools.error("invalid_library_arguments"));
+    }
+  }
+
+  enum Action
+  {
+    UPLOAD,
+    SHARE,
+    UNSHARE
+  }
+
+  static void export(Context ctx, MapGateway gateway, long id, String title, Action action, Consumer<JSONObject> done)
+  {
+    String filename = title.substring(0, Math.min(176, title.length())) + ".gpx";
+    File snapshot;
+    try
+    {
+      snapshot = File.createTempFile("share-track-", ".gpx", ctx.getCacheDir());
+    }
+    catch (IOException e)
+    {
+      done.accept(MapAgentTools.error("sharing_failed"));
+      return;
+    }
+    BookmarkManager.TrackGpxCallback onExported = success -> work(() -> {
+      try (InputStream in = new FileInputStream(snapshot))
+      {
+        if (!success)
+          throw new IOException("export_failed");
+        return action == Action.UNSHARE ? setVisibility(gateway, RemoteTrackLibrary.checksum(in, null), false)
+                                        : RemoteTrackLibrary.upload(ctx, gateway, filename, in, action == Action.SHARE);
+      }
+      finally
+      {
+        snapshot.delete();
+      }
+    }, done);
+    if (!BookmarkManager.nativeExportTrackGpx(id, snapshot.getAbsolutePath(), onExported))
+    {
+      snapshot.delete();
+      done.accept(MapAgentTools.error("reselect_saved_track"));
     }
   }
 

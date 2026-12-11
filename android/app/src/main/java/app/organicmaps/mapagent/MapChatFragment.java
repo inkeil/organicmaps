@@ -161,22 +161,41 @@ public final class MapChatFragment extends Fragment
     model.receipt().observe(getViewLifecycleOwner(), text -> {
       show.setVisibility(text == null || text.isEmpty() || model.archiveOnly() ? View.GONE : View.VISIBLE);
       String type = "";
+      boolean retryBatch = false;
       if (text != null && !text.isEmpty())
         try
         {
-          type = new JSONObject(text).optString("type");
+          JSONObject receipt = new JSONObject(text);
+          type = receipt.optString("type");
+          retryBatch = receipt.optBoolean("retry");
         }
         catch (JSONException ignored) { /* Older receipt. */ }
       boolean sharing = "track_sharing".equals(type);
-      show.setTag(sharing);
-      show.setEnabled(!sharing || (!model.busy() && !model.pending()));
-      show.setText(sharing                         ? R.string.agent_review_sharing
+      boolean batch = LocalTrackBatch.TYPE.equals(type);
+      show.setTag(sharing || batch);
+      show.setEnabled(!(sharing || batch) || (!model.busy() && !model.pending()));
+      show.setText(retryBatch                      ? R.string.batch_retry
+                   : batch                         ? R.string.batch_review
+                   : sharing                       ? R.string.agent_review_sharing
                    : "offline_pack".equals(type) ? R.string.pack_open
                                                    : R.string.search_show_on_map);
       show.setOnClickListener(b -> {
         try
         {
           JSONObject r = new JSONObject(text);
+          if (batch)
+          {
+            boolean share = r.getBoolean("shared");
+            new AlertDialog.Builder(requireContext())
+                .setTitle(
+                    getString(share ? R.string.batch_share_title : R.string.batch_upload_title, r.getInt("count")))
+                .setMessage(share ? R.string.batch_share_audience : R.string.batch_private_audience)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(share ? R.string.share : R.string.batch_upload,
+                                   (dialog, which) -> model.applyBatch(text))
+                .show();
+            return;
+          }
           if (sharing)
           {
             boolean publish = r.getBoolean("shared");
@@ -344,8 +363,7 @@ public final class MapChatFragment extends Fragment
       connection();
       return;
     }
-    model.send(scope, question);
-    if (model.busy())
+    if (model.send(scope, question))
     {
       input.setText("");
       scrollToLatest(requireView().findViewById(R.id.chat_history));

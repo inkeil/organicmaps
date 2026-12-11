@@ -48076,3 +48076,99 @@ tags = android-app
 en = Speed %1$s %2$s
 zh-Hans = 当前速度 %1$s %2$s
 zh-Hant = 目前速度 %1$s %2$s
+
+[batch_prompt_upload]
+tags = android-app
+en = Found %d saved tracks. Review the upload to your library.
+zh-Hans = 找到 %d 条本地轨迹。请确认上传到你的轨迹库。
+zh-Hant = 找到 %d 條本機軌跡。請確認上傳到你的軌跡庫。
+
+[batch_prompt_share]
+tags = android-app
+en = Found %d saved tracks. Review sharing with all paired accounts.
+zh-Hans = 找到 %d 条本地轨迹。请确认是否向所有已配对账号共享。
+zh-Hant = 找到 %d 條本機軌跡。請確認是否向所有已配對帳號共享。
+
+[batch_empty]
+tags = android-app
+en = No saved tracks were found in your bookmark collections.
+zh-Hans = 收藏夹中没有已保存的轨迹。
+zh-Hant = 收藏夾中沒有已儲存的軌跡。
+
+[batch_reload]
+tags = android-app
+en = The track list changed or is still loading. Send the batch request again after it loads.
+zh-Hans = 轨迹列表已刷新或正在加载。加载完成后，请重新发送批量指令。
+zh-Hant = 軌跡清單已重新整理或正在載入。載入完成後，請重新傳送批次指令。
+
+[batch_progress]
+tags = android-app
+en = Uploading track %1$d of %2$d…
+zh-Hans = 正在上传第 %1$d 条，共 %2$d 条…
+zh-Hant = 正在上傳第 %1$d 條，共 %2$d 條…
+
+[batch_review]
+tags = android-app
+en = Review batch
+zh-Hans = 确认批量操作
+zh-Hant = 確認批次操作
+
+[batch_retry]
+tags = android-app
+en = Retry failed tracks
+zh-Hans = 重试失败的轨迹
+zh-Hant = 重試失敗的軌跡
+
+[batch_share_title]
+tags = android-app
+en = Share %d saved tracks?
+zh-Hans = 共享这 %d 条轨迹？
+zh-Hant = 共享這 %d 條軌跡？
+
+[batch_upload_title]
+tags = android-app
+en = Upload %d saved tracks?
+zh-Hans = 上传这 %d 条轨迹？
+zh-Hant = 上傳這 %d 條軌跡？
+
+[batch_share_audience]
+tags = android-app
+en = All accounts paired with this gateway will be able to find and download these tracks.
+zh-Hans = 所有已配对到此网关的账号都可以搜索和下载这些轨迹。
+zh-Hant = 所有已配對到此閘道的帳號都可以搜尋和下載這些軌跡。
+
+[batch_private_audience]
+tags = android-app
+en = New tracks are private to your account. Existing tracks keep their visibility.
+zh-Hans = 新上传的轨迹仅自己可见。库中已有的轨迹保留原共享设置。
+zh-Hant = 新上傳的軌跡僅自己可見。庫中已有的軌跡保留原共享設定。
+
+[batch_upload]
+tags = android-app
+en = Upload
+zh-Hans = 上传
+zh-Hant = 上傳
+
+[batch_shared]
+tags = android-app
+en = Shared %1$d of %2$d tracks. Previously in your library: %3$d.
+zh-Hans = 已共享 %1$d/%2$d 条，其中 %3$d 条之前已入库。
+zh-Hant = 已共享 %1$d/%2$d 條，其中 %3$d 條先前已入庫。
+
+[batch_saved]
+tags = android-app
+en = Saved %1$d of %2$d tracks to your library. Previously in your library: %3$d.
+zh-Hans = 已入库 %1$d/%2$d 条，其中 %3$d 条之前已入库。
+zh-Hant = 已入庫 %1$d/%2$d 條，其中 %3$d 條先前已入庫。
+
+[batch_failures]
+tags = android-app
+en = %1$d unfinished. Failed tracks include %2$s. Retry to continue.
+zh-Hans = 还有 %1$d 条未完成。失败轨迹包括：%2$s。可以单独重试未完成的轨迹。
+zh-Hant = 還有 %1$d 條未完成。失敗軌跡包括：%2$s。可以單獨重試未完成的軌跡。
+
+[batch_endpoint_missing]
+tags = android-app
+en = The gateway does not have this library upload endpoint. Check the track library service before retrying.
+zh-Hans = 网关缺少对应的轨迹库上传接口。请检查轨迹库服务后重试。
+zh-Hant = 閘道缺少對應的軌跡庫上傳介面。請檢查軌跡庫服務後重試。

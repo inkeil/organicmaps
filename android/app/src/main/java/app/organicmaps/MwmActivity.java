@@ -123,6 +123,7 @@ import app.organicmaps.util.WindowInsetUtils.BaselinePaddingInsetsListener;
 import app.organicmaps.util.bottomsheet.MenuBottomSheetFragment;
 import app.organicmaps.util.bottomsheet.MenuBottomSheetItem;
 import app.organicmaps.weather.WeatherFragment;
+import app.organicmaps.widget.menu.NavMenu;
 import app.organicmaps.widget.placepage.PlacePageController;
 import app.organicmaps.widget.placepage.PlacePageViewModel;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -134,7 +135,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     implements PlacePageActivationListener, MapRenderingListener, RoutingController.Container, LocationListener,
                SensorListener, LocationState.ModeChangeListener, BookmarkManager.BookmarksLoadingListener,
                MenuBottomSheetFragment.MenuBottomSheetInterfaceWithHeader, PlacePageController.PlacePageListener,
-               MapButtonsController.MapButtonClickListener, DisplayChangedListener, RoutingPlanController
+               MapButtonsController.MapButtonClickListener, DisplayChangedListener, RoutingPlanController,
+               NavMenu.NavMenuListener
 {
   private static final String TAG = MwmActivity.class.getSimpleName();
 
@@ -142,10 +144,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
   public static final String EXTRA_CATEGORY_ID = "category_id";
   public static final String EXTRA_BOOKMARK_ID = "bookmark_id";
   public static final String EXTRA_TRACK_ID = "track_id";
+  public static final String EXTRA_AREA_ID = "area_id";
   public static final String EXTRA_UPDATE_THEME = "update_theme";
   public static final String EXTRA_START_TRACK_RECORDING = "start_track_recording";
   public static final String EXTRA_FINISH_TRACK_RECORDING = "finish_track_recording";
-  // Stored both in the saved instance state and, when the core restarts, in the intent itself.
+  // Saved in instance state and carried in the intent across core restarts and car display handoffs.
+  // An explicit false keeps Recents from discarding a pending request.
   static final String EXTRA_CONSUMED = "mwm.extra.intent.processed";
   private boolean mIntentConsumed = false;
   private boolean mPreciseLocationDialogShown = false;
@@ -293,6 +297,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     final long categoryId = intent.getLongExtra(EXTRA_CATEGORY_ID, -1);
     final long bookmarkId = intent.getLongExtra(EXTRA_BOOKMARK_ID, -1);
     final long trackId = intent.getLongExtra(EXTRA_TRACK_ID, -1);
+    final long areaId = intent.getLongExtra(EXTRA_AREA_ID, -1);
     if (bookmarkId != -1)
     {
       Objects.requireNonNull(BookmarkManager.INSTANCE.getBookmarkInfo(bookmarkId));
@@ -303,6 +308,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
     {
       Objects.requireNonNull(BookmarkManager.INSTANCE.getTrack(trackId));
       Framework.nativeShowTrackRect(trackId);
+      return;
+    }
+    else if (areaId != -1)
+    {
+      Framework.nativeShowAreaRect(areaId);
       return;
     }
     else if (categoryId != -1)
@@ -451,11 +461,24 @@ public class MwmActivity extends BaseMwmFragmentActivity
     startActivity(new Intent(this, DownloaderActivity.class).putExtras(args));
   }
 
+  private void returnToStartupForDisplayChoice()
+  {
+    mRemoveDisplayListener = false;
+    final Intent request = mIntentConsumed ? new Intent() : new Intent(getIntent());
+    request.setClass(this, SplashActivity.class);
+    request.setFlags(request.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    // The waiting DownloadResourcesLegacyActivity receives the new splash's pick result.
+    // Finishing this map cancels a consumed pick.
+    if (Factory.isStartedForApiResult(request) && getCallingActivity() != null)
+      request.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
+    request.putExtra(EXTRA_CONSUMED, mIntentConsumed);
+    startActivity(request);
+  }
+
   @Override
   public void onDisplayChangedToCar(@NonNull Runnable onTaskFinishedCallback)
   {
-    mRemoveDisplayListener = false;
-    startActivity(new Intent(this, MapPlaceholderActivity.class));
+    returnToStartupForDisplayChoice();
     mMapController.setOnDestroyListener(onTaskFinishedCallback);
     finish();
   }
@@ -480,12 +503,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
   }
 
   /**
-   * The activity created once the core is up does not inherit this instance's saved state, so the
-   * mark has to travel in the intent, which outlives the flag reset in {@link SplashActivity}.
-   * <p>
-   * The mark is written even when it is {@code false}. Its mere presence tells the splash that the
-   * state of this intent is known, so a file that has not been imported yet is not written off as
-   * handled by {@link SplashActivity#markIntentConsumedIfRelaunchedFromHistory}.
+   * The new map activity starts without this instance's saved state after the core restarts.
    */
   @Override
   protected void prepareIntentForCoreRestart(@NonNull Intent intent, @Nullable Bundle savedInstanceState)
@@ -495,10 +513,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
   }
 
   /**
-   * Tells whether the intent this activity starts with has already been processed. A configuration
-   * change restores the mark from the instance's own state, while a core restart through
-   * {@link SplashActivity} re-creates the activity from scratch and only the intent survives.
-   * A relaunch from Recents re-delivers the original intent, so it counts as consumed.
+   * Instance state is newer than the incoming intent. A relaunch from Recents re-delivers the
+   * original request, so assume it was consumed only if neither source records its state.
    */
   @VisibleForTesting
   static boolean isIntentConsumed(@Nullable Bundle savedInstanceState, @Nullable Intent intent)
@@ -568,8 +584,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     mDisplayManager = MwmApplication.from(this).getDisplayManager();
     if (mDisplayManager.isCarDisplayUsed())
     {
-      mRemoveDisplayListener = false;
-      startActivity(new Intent(this, MapPlaceholderActivity.class));
+      returnToStartupForDisplayChoice();
       finish();
       return;
     }
@@ -651,8 +666,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     initNavigationButtons();
 
-    mNavigationController = new NavigationController(
-        this, v -> onSettingsOptionSelected(), v -> openVoiceInstructionsSettings(), this::updateBottomWidgetsOffset);
+    mNavigationController = new NavigationController(this, this, this::updateBottomWidgetsOffset);
     // TrafficManager.INSTANCE.attach(mNavigationController);
     initOnmapDownloader();
     initPositionChooser();
@@ -1040,9 +1054,9 @@ public class MwmActivity extends BaseMwmFragmentActivity
   protected void onNewIntent(Intent intent)
   {
     setIntent(intent);
-    mIntentConsumed = false;
+    mIntentConsumed = isIntentConsumed(null, intent);
     super.onNewIntent(intent);
-    if (mMapController.isRenderingActive())
+    if (!mIntentConsumed && mMapController.isRenderingActive())
       processIntent();
   }
 
@@ -1091,7 +1105,14 @@ public class MwmActivity extends BaseMwmFragmentActivity
     super.onResumeFragments();
     final RoutingController routing = RoutingController.get();
     routing.restore();
-    if (routing.isPlanning() || routing.isNavigating())
+    if (routing.isPlanning())
+    {
+      // Navigation can return to planning while this activity is detached.
+      if (mMapButtonsViewModel.getLayoutMode().getValue() == MapButtonsController.LayoutMode.navigation)
+        onResetToPlanningState();
+      return;
+    }
+    if (routing.isNavigating())
       return;
 
     // Routing can end while this activity is detached, e.g. when its track is deleted from Bookmarks or Stop is tapped
@@ -1475,6 +1496,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
   }
 
   @Override
+  public void onNavigationStartFailed()
+  {
+    Toast.makeText(this, R.string.navigation_start_error, Toast.LENGTH_LONG).show();
+  }
+
+  @Override
   public void onPlanningStarted()
   {
     closeFloatingToolbarsAndPanels();
@@ -1495,6 +1522,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
       mMapButtonsViewModel.setSearchOption(null);
     mMapButtonsViewModel.setLayoutMode(MapButtonsController.LayoutMode.planning);
     refreshLightStatusBar();
+    Utils.keepScreenOn(Config.isKeepScreenOnEnabled(), getWindow());
   }
 
   @Override
@@ -2205,6 +2233,32 @@ public class MwmActivity extends BaseMwmFragmentActivity
       toggleTrackRecordingPP();
     else
       startTrackRecording();
+  }
+
+  @Override
+  public void onStopClicked()
+  {
+    RoutingController.get().cancel();
+  }
+
+  @Override
+  public void onSettingsClicked()
+  {
+    onSettingsOptionSelected();
+  }
+
+  @Override
+  public void onTtsVoiceSettingsClicked()
+  {
+    openVoiceInstructionsSettings();
+  }
+
+  @Override
+  public void onTrackRecordingClicked()
+  {
+    if (TrackRecorder.nativeIsTrackRecordingEnabled())
+      mNavigationController.collapseNavMenu();
+    onTrackRecordingOptionSelected();
   }
 
   private void toggleTrackRecordingPP()

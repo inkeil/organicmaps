@@ -1067,9 +1067,15 @@ bool RoutingManager::TryTapOnAlternativeRoute(m2::PointD const & mercator, doubl
 
 void RoutingManager::ResetRoutingSession()
 {
-  // Track following is geometric and independent of downloaded map data.
-  if (!IsFollowingTrack())
-    m_routingSession.Reset();
+  // Track following and Ruler are geometric and independent of downloaded map data.
+  if (IsFollowingTrack() || m_currentRouterType == RouterType::Ruler)
+    return;
+
+  // The reset cancels a pending build with its callbacks: clear the preview, even a failed one, and tell the planner.
+  bool const isPreview = IsRoutingActive() && !IsRoutingFollowing();
+  m_routingSession.Reset();
+  if (isPreview)
+    OnRemoveRoute(RouterResultCode::Cancelled);
 }
 
 void RoutingManager::CloseRouting(bool removeRoutePoints)
@@ -2033,6 +2039,32 @@ std::optional<RouteElevationData> RoutingManager::GetRouteElevationData() const
   data.m_statistics.m_minElevation = info.m_minAltitude;
   data.m_statistics.m_maxElevation = info.m_maxAltitude;
   return data;
+}
+
+std::optional<ElevationInfo::ChartSection> RoutingManager::GetTrackPreviewSectionAt(double distanceMeters) const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  if (!IsPreviewingTrack())
+    return std::nullopt;
+  auto const & session = *m_followSession;
+  auto const & source = *session.m_source;
+  auto const * elevation = source.GetElevationInfo();
+  if (!elevation)
+    return std::nullopt;
+  distanceMeters = std::clamp(distanceMeters, 0.0, source.GetLengthMeters());
+  // Keep the accepted side when two lines share a chart distance at a gap.
+  auto const entry =
+      distanceMeters == session.m_info.m_entryDistanceM ? session.m_entry : ResolveTrackEntryAt(source, distanceMeters);
+  bool reverse = session.m_info.m_reversed;
+  size_t destinationLine = session.m_destinationLine;
+  if (entry != session.m_entry)
+  {
+    if (!HasRemainingTrackGeometry(source.GetData().m_geometry, entry, reverse))
+      reverse = !reverse;
+    destinationLine = GetTrackSectionEnd(source.GetData().m_geometry, entry.m_line, reverse).m_line;
+  }
+  double const distanceOnLine = distanceMeters - source.GetCumulativeLengths()[entry.m_line].front();
+  return elevation->GetChartSection({entry.m_line, distanceOnLine, destinationLine, reverse});
 }
 
 std::optional<m2::PointD> RoutingManager::GetRoutePointAtDistance(double distanceMeters) const

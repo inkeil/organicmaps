@@ -59,15 +59,7 @@ void TestAssertion(Fn && fn)
   auto const previous =
       base::SetAssertFunction([](base::SrcPoint const &, std::string const &) -> bool { throw ExpectedAssertion{}; });
   SCOPE_GUARD(restoreAssert, [&] { base::SetAssertFunction(previous); });
-  try
-  {
-    fn();
-  }
-  catch (ExpectedAssertion const &)
-  {
-    return;
-  }
-  TEST(false, ("Expected an assertion"));
+  TEST_THROW(fn(), ExpectedAssertion, ());
 }
 
 // A point near the equator built from meter offsets (one mercator unit is one degree there).
@@ -2071,15 +2063,82 @@ UNIT_TEST(RoutingManager_MapChangesPreserveTrackPreviewAndNavigation)
   TEST(manager.IsFollowingTrack() && manager.IsRoutingFollowing(), ());
   TEST_EQUAL(manager.RoutingSession().GetRoute(), route, ());
   TEST_EQUAL(manager.GetFollowedTrackInfo()->m_id, id, ());
+}
 
-  manager.CloseRouting(true);
+UNIT_TEST(RoutingManager_MapChangesCancelRoutePreview)
+{
+  AsyncBuildFixture fixture;
+  auto & manager = fixture.m_framework.GetRoutingManager();
+  std::vector<routing::RouterResultCode> codes;
+  manager.SetRouteBuildingListener([&codes](routing::RouterResultCode code, storage::CountriesSet const &)
+  { codes.push_back(code); });
+
   manager.RoutingSession().SetRouter(std::make_unique<routing::RulerRouter>(), nullptr);
-  manager.AddRoutePoint(MakeRoutePointOnXAxis(RouteMarkType::Start, 0, 0.0), false);
-  manager.AddRoutePoint(MakeRoutePointOnXAxis(RouteMarkType::Finish, 0, 0.01), false);
+  AddTestRoute(manager, {});
+
+  // The build is pending until the GUI loop delivers its result. The reset cancels its callbacks.
   manager.BuildRoute();
-  fixture.WaitForBuildResult();
+  TEST(manager.IsRouteBuilding(), ());
   manager.ResetRoutingSession();
-  TEST(!manager.IsRoutingActive(), ("Ordinary routes still reset when map data changes"));
+  TEST(!manager.IsRoutingActive(), ());
+  TEST_EQUAL(codes, std::vector{routing::RouterResultCode::Cancelled}, ());
+
+  // Only the replacement build delivers a result.
+  manager.BuildRoute();
+  TEST(fixture.m_guiLoop.m_loop->PumpUntil([&codes] { return codes.size() == 2; }, kAsyncBuildTimeout), (codes));
+  TEST_EQUAL(codes.back(), routing::RouterResultCode::NoError, ());
+  manager.ResetRoutingSession();
+  TEST(!manager.IsRoutingActive(), ());
+
+  // The second reset has nothing to cancel.
+  manager.ResetRoutingSession();
+  fixture.m_guiLoop.m_loop->Drain();
+  TEST_EQUAL(codes,
+             (std::vector{routing::RouterResultCode::Cancelled, routing::RouterResultCode::NoError,
+                          routing::RouterResultCode::Cancelled}),
+             ());
+}
+
+UNIT_TEST(RoutingManager_MapChangesCancelFailedRoutePreview)
+{
+  class NoRouteRouter : public routing::RulerRouter
+  {
+    routing::RouterResultCode CalculateRoute(routing::Checkpoints const &, m2::PointD const &, bool, bool,
+                                             routing::RouterDelegate const &, routing::RoutesResult &) override
+    {
+      return routing::RouterResultCode::RouteNotFound;
+    }
+  };
+
+  AsyncBuildFixture fixture;
+  auto & manager = fixture.m_framework.GetRoutingManager();
+  manager.RoutingSession().SetRouter(std::make_unique<NoRouteRouter>(), nullptr);
+  AddTestRoute(manager, {});
+  manager.BuildRoute();
+  auto const result = fixture.WaitForAnyBuildResult();
+  TEST_EQUAL(result, routing::RouterResultCode::RouteNotFound, ());
+
+  manager.ResetRoutingSession();
+  TEST(!manager.IsRoutingActive(), ());
+  TEST(fixture.m_buildCode == routing::RouterResultCode::Cancelled, ());
+}
+
+UNIT_TEST(RoutingManager_MapChangesPreserveRuler)
+{
+  AsyncBuildFixture fixture;
+  auto & manager = fixture.m_framework.GetRoutingManager();
+  manager.SetRouter(routing::RouterType::Ruler);
+  AddTestRoute(manager, {});
+
+  manager.BuildRoute();
+  manager.ResetRoutingSession();
+  TEST(manager.IsRouteBuilding(), ());
+  fixture.WaitForBuildResult();
+
+  auto const * route = manager.RoutingSession().GetRoute();
+  manager.ResetRoutingSession();
+  TEST(manager.IsRouteBuilt(), ());
+  TEST_EQUAL(manager.RoutingSession().GetRoute(), route, ());
 }
 
 UNIT_TEST(RoutingManager_ExplicitTrackProfileSurvivesLaterSessions)
@@ -2471,6 +2530,70 @@ UNIT_TEST(RoutingManager_TrackEntryMarkStaysVisibleOnTheApproach)
   TEST_ALMOST_EQUAL_ABS(progress->m_next.m_distance, 975.0, 3.0, ());
   TEST_EQUAL(progress->m_next.m_ascent, 0, ());
   TEST(!bookmarks.GetMark<RouteMarkPoint>(startId)->IsVisible(), ("Entry reached before the first checkpoint"));
+}
+
+namespace
+{
+void CheckTrackPreviewMatchesCommit(AsyncBuildFixture & fixture, double distance)
+{
+  auto & manager = fixture.m_framework.GetRoutingManager();
+  auto const preview = manager.GetTrackPreviewSectionAt(distance);
+  TEST(preview, ());
+  TEST_EQUAL(manager.UpdateFollowedTrackEntryAt(distance), FollowTrackResult::Ok, ());
+  fixture.WaitForBuildResult();
+  auto const committed = manager.GetRouteElevationData();
+  TEST(committed && committed->m_followedSection, ());
+  TEST_ALMOST_EQUAL_ABS(preview->m_entryPoint, committed->m_followedSection->m_entryPoint, 1e-9, ());
+  TEST_EQUAL(preview->m_finishPoint, committed->m_followedSection->m_finishPoint, ());
+}
+}  // namespace
+
+UNIT_TEST(RoutingManager_TrackChartPreviewMatchesCommit)
+{
+  AsyncBuildFixture fixture;
+  auto & manager = fixture.m_framework.GetRoutingManager();
+  auto & bookmarks = fixture.m_framework.GetBookmarkManager();
+  TEST(!manager.GetTrackPreviewSectionAt(0.0), ());
+  auto const id = CreateTestTrack(bookmarks, "pedestrian", {}, {{MeterPoint(0, 0), 100}, {MeterPoint(1000, 0), 100}});
+  bookmarks.SetTrackSelectionInfo({id, MeterPoint(0, 0), 0.0}, false);
+  TEST_EQUAL(manager.NavigateTrack(id), FollowTrackResult::Ok, ());
+  fixture.WaitForBuildResult();
+  double const length = bookmarks.GetTrack(id)->GetLengthMeters();
+  CheckTrackPreviewMatchesCommit(fixture, length * 0.25);
+  TEST_EQUAL(manager.ReverseFollowedTrack(), FollowTrackResult::Ok, ());
+  fixture.WaitForBuildResult();
+  CheckTrackPreviewMatchesCommit(fixture, length * 0.5);
+  CheckTrackPreviewMatchesCommit(fixture, 0.0);
+  CheckTrackPreviewMatchesCommit(fixture, length);
+}
+
+UNIT_TEST(RoutingManager_TrackChartPreviewMatchesCommitAcrossGaps)
+{
+  AsyncBuildFixture fixture;
+  auto & manager = fixture.m_framework.GetRoutingManager();
+  auto & bookmarks = fixture.m_framework.GetBookmarkManager();
+  kml::TrackData data;
+  data.m_layers.emplace_back();
+  for (auto const [start, finish] : {std::pair{0, 100}, {100, 200}, {500, 600}})
+  {
+    data.m_geometry.AddLine({{MeterPoint(start, 0), 100}, {MeterPoint(finish, 0), 100}});
+    data.m_geometry.AddTimestamps({});
+  }
+  auto const id = bookmarks.GetEditSession().CreateTrack(std::move(data))->GetId();
+  bookmarks.SetTrackSelectionInfo({id, MeterPoint(0, 0), 0.0}, false);
+  TEST_EQUAL(manager.NavigateTrack(id), FollowTrackResult::Ok, ());
+  fixture.WaitForBuildResult();
+  double const leg = bookmarks.GetTrack(id)->GetCumulativeLengths().front().back();
+  CheckTrackPreviewMatchesCommit(fixture, leg * 0.5);
+  CheckTrackPreviewMatchesCommit(fixture, leg * 2.5);
+
+  double const boundary = bookmarks.GetTrack(id)->GetCumulativeLengths()[2].front();
+  bookmarks.SetTrackSelectionInfo({id, MeterPoint(500, 0), boundary}, false);
+  TEST_EQUAL(manager.NavigateTrack(id), FollowTrackResult::Ok, ());
+  fixture.WaitForBuildResult();
+  CheckTrackPreviewMatchesCommit(fixture, boundary);
+  CheckTrackPreviewMatchesCommit(fixture, boundary - 0.001);
+  CheckTrackPreviewMatchesCommit(fixture, boundary);
 }
 
 UNIT_TEST(RoutingManager_TrackPreviewTapMovesEntryOnTheSource)

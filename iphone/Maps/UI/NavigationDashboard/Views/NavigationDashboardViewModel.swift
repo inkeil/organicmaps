@@ -47,7 +47,7 @@ extension NavigationDashboard.ViewModel {
       estimates: NSAttributedString(),
       dashboardState: .hidden,
       presentationStep: .hidden,
-      latestVisiblePresentationStep: isiPad ? .regular : .compact,
+      latestVisiblePresentationStep: .compact,
       progress: 0,
       navigationSearchState: nil,
       canSaveRouteAsTrack: false,
@@ -72,6 +72,8 @@ extension NavigationDashboard.ViewModel {
       MWMRouter.isRouteValid()
   }
 
+  var isSaveRouteAsTrackEnabled: Bool { canSaveRouteAsTrack && MWMRouter.isRouteValid() }
+
   private var showsLoadingState: Bool { planningMode != .navigateTrack && progress < 1 }
 
   var startButtonState: StartRouteButton.State {
@@ -81,6 +83,10 @@ extension NavigationDashboard.ViewModel {
     }
     if showsLoadingState {
       return .loading(progress: progress)
+    }
+    // A map change can cancel the route and leave the itinerary.
+    if planningMode == .default, !MWMRouter.isRouteValid() {
+      return .disabled
     }
     let isStartEnabled = routerType != .ruler && routerType != .publicTransport
     return isStartEnabled ? .enabled : .disabled

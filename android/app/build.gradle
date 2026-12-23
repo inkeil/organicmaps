@@ -117,12 +117,14 @@ android {
       applicationIdSuffix '.web'
       versionName = android.defaultConfig.versionName + '-Web'
       buildConfigField 'String', 'SUPPORT_MAIL', '"apk@organicmaps.app"'
+      proguardFile 'proguard-rules-readable.pro'
     }
 
     fdroid {
       dimension 'default'
       versionName = android.defaultConfig.versionName + '-FDroid'
       buildConfigField 'String', 'SUPPORT_MAIL', '"fdroid@organicmaps.app"'
+      proguardFile 'proguard-rules-readable.pro'
     }
 
     huawei {
@@ -131,6 +133,7 @@ android {
       versionCode = HUAWEI_VERSION_CODE_BASE + android.defaultConfig.versionCode
       buildConfigField 'String', 'SUPPORT_MAIL', '"huawei@organicmaps.app"'
       buildConfigField 'String', 'REVIEW_URL', '"appmarket://details?id=app.organicmaps"'
+      proguardFile 'proguard-rules-readable.pro'
     }
   }
 
@@ -299,6 +302,7 @@ dependencies {
   testImplementation libs.mockito.core
   testImplementation libs.mockito.inline
   testImplementation libs.robolectric
+  testImplementation libs.androidx.car.app.testing
   androidTestImplementation libs.androidx.junit
   androidTestImplementation libs.androidx.test.runner
 }

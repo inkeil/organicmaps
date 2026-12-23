@@ -90,6 +90,12 @@ public class RoutingController
      * If the Start is dropped instead, {@link NavigationStateListener}s are told navigation is inactive.
      */
     default void onNavigationStartPending() {}
+    /**
+     * Routing returned to planning with the same itinerary after the system refused the host's navigation
+     * foreground service, see {@link RoutingController#onNavigationStartFailed}. Called once, possibly from a later
+     * {@link RoutingController#restore}.
+     */
+    default void onNavigationStartFailed() {}
     default void onPlanningCancelled() {}
     default void onPlanningStarted() {}
     default void onAddedStop() {}
@@ -153,6 +159,7 @@ public class RoutingController
   private boolean mNavigationStartUnpresented;
   private boolean mHasContainerSavedState;
   private boolean mContainsCachedResult;
+  private boolean mPendingNavigationStartFailure;
   private int mLastResultCode;
   private String[] mLastMissingMaps;
   @Nullable
@@ -176,10 +183,20 @@ public class RoutingController
       final boolean built = mLastResultCode == ResultCodes.NO_ERROR || mLastResultCode == ResultCodes.HAS_WARNINGS;
       if (built)
         onBuiltRoute();
+      else if (mLastResultCode == ResultCodes.CANCELLED)
+        onRouteCancelled();
 
       // The core follows a track once a pending Start's approach is ready. Navigation observers must see it even
       // while the host is stopped; the host presents it in restore().
-      if (built && isPlanning() && isFollowingTrack() && isRoutingFollowing())
+      final boolean trackStarted = built && isPlanning() && isFollowingTrack() && isRoutingFollowing();
+      if (mTrackStartPending && mPendingNavigationStartFailure)
+      {
+        dropPendingTrackStart();
+        if (trackStarted)
+          rebuildTrackPreview();
+        notifyNavigationStartFailed();
+      }
+      else if (trackStarted)
         enterNavigation();
       else
         dropPendingTrackStart();
@@ -206,6 +223,24 @@ public class RoutingController
       mContainer.onBuiltRoute();
   }
 
+  @VisibleForTesting
+  void removeElevationActivePoint()
+  {
+    Framework.nativeRouteRemoveElevationActivePoint();
+  }
+
+  // The core has already dropped the route: Start must not see it as built, even while the host is stopped.
+  private void onRouteCancelled()
+  {
+    // A track keeps its entry marker.
+    if (!isFollowingTrack())
+      removeElevationActivePoint();
+    mCachedRoutingInfo = null;
+    mCachedTransitRouteInfo = null;
+    mLastBuildProgress = 0;
+    setBuildState(BuildState.NONE);
+  }
+
   private final RoutingProgressListener mRoutingProgressListener = progress ->
   {
     mLastBuildProgress = (int) progress;
@@ -215,13 +250,14 @@ public class RoutingController
   // Bookmark changes are published from inside Core's edit session; teardown must wait for it to finish.
   private final DataChangedListener mBookmarksListener = () -> UiThread.runLater(this::cancelIfFollowedTrackDeleted);
 
-  // Deleting the source track ends its route: the preview, a pending Start and navigation alike.
-  private void cancelIfFollowedTrackDeleted()
+  // Closing a relation place page releases its temporary track. Routing owns the captured geometry.
+  @VisibleForTesting
+  void cancelIfFollowedTrackDeleted()
   {
     if (mState == State.NONE)
       return;
     final FollowedTrackInfo track = getFollowedTrackInfo();
-    if (track != null && !BookmarkManager.INSTANCE.hasTrack(track.getTrackId()))
+    if (track != null && !track.isRelationTrack() && !BookmarkManager.INSTANCE.hasTrack(track.getTrackId()))
       cancel();
   }
 
@@ -253,7 +289,6 @@ public class RoutingController
 
     if (mLastResultCode == ResultCodes.CANCELLED)
     {
-      setBuildState(BuildState.NONE);
       updatePlan();
       return;
     }
@@ -282,6 +317,8 @@ public class RoutingController
     Logger.d(TAG, "[S] State: " + mState + " -> " + newState + ", BuildState: " + mBuildState);
     final boolean wasNavigating = mState == State.NAVIGATION;
     mState = newState;
+    if (newState != State.PREPARE)
+      mPendingNavigationStartFailure = false;
     final boolean isNavigating = mState == State.NAVIGATION;
 
     if (isNavigating != wasNavigating)
@@ -426,6 +463,8 @@ public class RoutingController
     updateProgress();
     if (mContainer == container)
       processRoutingEvent();
+    if (mContainer == container)
+      notifyNavigationStartFailed();
   }
 
   /**
@@ -490,11 +529,18 @@ public class RoutingController
    */
   public void saveRoute()
   {
-    if (isNavigating() || (isPlanning() && isBuilt()))
-      Framework.nativeSaveRoutePoints();
+    // A map change cancels the route (NONE) but keeps its points. The core doesn't save an incomplete itinerary.
+    if (isNavigating() || (isPlanning() && (isBuilt() || mBuildState == BuildState.NONE)))
+      saveRoutePoints();
     else if (isPlanning())
       // A restart must not bring back an earlier route of this planning.
       Framework.nativeDeleteSavedRoutePoints();
+  }
+
+  @VisibleForTesting
+  void saveRoutePoints()
+  {
+    Framework.nativeSaveRoutePoints();
   }
 
   /**
@@ -634,6 +680,7 @@ public class RoutingController
     {
       if (!startFollowedTrack())
         return;
+      mPendingNavigationStartFailure = false;
       if (!isRoutingFollowing())
       {
         mTrackStartPending = true;
@@ -777,9 +824,9 @@ public class RoutingController
   }
 
   /**
-   * A snapshot of the followed track, or {@code null} when no track is being followed. Later edits of the track don't
-   * change it. Deleting the track ends the route once the bookmark change is applied, so resolving the snapshot
-   * through the bookmark manager still needs an existence check.
+   * A snapshot of the followed track, or {@code null} when no track is being followed.
+   * Deleting a saved track ends its route once the bookmark change is applied.
+   * A relation preview keeps its captured geometry after the place page closes.
    */
   @Nullable
   public FollowedTrackInfo getFollowedTrackInfo()
@@ -945,11 +992,7 @@ public class RoutingController
     if (isNavigating())
     {
       if (isFollowingTrack())
-      {
-        final FollowTrackResult result = resetFollowedTrackToPlanning();
-        Assert.debug(result == FollowTrackResult.Ok, "Unexpected track reset result: " + result);
-        onCoreStartedTrackBuild();
-      }
+        rebuildTrackPreview();
       else
         build();
       transitionToPlanning();
@@ -963,6 +1006,35 @@ public class RoutingController
   FollowTrackResult resetFollowedTrackToPlanning()
   {
     return FollowTrackResult.valueOf(Framework.nativeResetFollowedTrackToPlanning());
+  }
+
+  private void rebuildTrackPreview()
+  {
+    final FollowTrackResult result = resetFollowedTrackToPlanning();
+    Assert.debug(result == FollowTrackResult.Ok, "Unexpected track reset result: " + result);
+    onCoreStartedTrackBuild();
+  }
+
+  /**
+   * Call when the system refuses the host's navigation foreground service. Returns navigation to planning with the
+   * same itinerary and reports {@link Container#onNavigationStartFailed} once.
+   */
+  public void onNavigationStartFailed()
+  {
+    // A pending track Start reports the failure once Core finishes the approach build.
+    if (!mTrackStartPending && !resetToPlanningStateIfNavigating())
+      return;
+    mPendingNavigationStartFailure = true;
+    notifyNavigationStartFailed();
+  }
+
+  private void notifyNavigationStartFailed()
+  {
+    if (!mPendingNavigationStartFailure || mTrackStartPending || mHasContainerSavedState || mContainer == null)
+      return;
+    Assert.debug(isPlanning(), "A refused navigation start must return to planning");
+    mPendingNavigationStartFailure = false;
+    mContainer.onNavigationStartFailed();
   }
 
   // Each caller has already requested a route build; this only changes the navigation and planning UI.
